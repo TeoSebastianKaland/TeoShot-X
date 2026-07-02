@@ -2,14 +2,41 @@ import SwiftUI
 import TeoShotKit
 
 /// Contents of the status item menu.
-/// Capture and settings actions are disabled placeholders until M1 wires
-/// them to the CaptureEngine pipeline and Slice 5 adds the settings window.
+/// Capture actions stay placeholders until M1 wires the CaptureEngine;
+/// they are additionally gated on the Screen Recording grant.
 struct StatusMenu: View {
+    var permissions: PermissionsModel
+    var showOnboarding: () -> Void
+
+    /// Flips in M1 when the capture pipeline exists.
+    private let captureImplemented = false
+
     var body: some View {
+        // Menu open is a focus event: opening the status menu does not
+        // activate an LSUIElement app, so re-read the grant here or the
+        // menu renders stale permission state.
+        Group {
+            menuItems
+        }
+        .onAppear {
+            permissions.refresh()
+        }
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
         Button("Capture Area", systemImage: "rectangle.dashed") {}
-            .disabled(true)
+            .disabled(!captureImplemented || !permissions.screenRecordingGranted)
         Button("Record Screen", systemImage: "record.circle") {}
-            .disabled(true)
+            .disabled(!captureImplemented || !permissions.screenRecordingGranted)
+
+        if !permissions.screenRecordingGranted {
+            Divider()
+            Button("Screen Recording Access Required…",
+                   systemImage: "exclamationmark.triangle.fill") {
+                showOnboarding()
+            }
+        }
 
         Divider()
 

@@ -16,3 +16,6 @@ xcuserdata/
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# Xcode-recreated leftover template (deleted; authoritative project is at repo root)
+TeoShot X/

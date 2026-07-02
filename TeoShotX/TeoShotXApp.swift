@@ -5,9 +5,14 @@ import SwiftUI
 /// in the status item menu and (from Slice 3 on) global hotkeys.
 @main
 struct TeoShotXApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         MenuBarExtra("TeoShot X", systemImage: "camera.viewfinder") {
-            StatusMenu()
+            StatusMenu(
+                permissions: appDelegate.permissions,
+                showOnboarding: { appDelegate.showOnboarding() }
+            )
         }
     }
 }
