@@ -1,0 +1,96 @@
+# TeoShot X — CLAUDE.md (project contract)
+
+## What this is
+TeoShot X is a native macOS screenshot + screen recording utility in the spirit of
+best-in-class tools like CleanShot X: menu-bar-resident, hotkey-driven, with a
+capture → overlay → annotate → share pipeline. Feature parity with the state of
+the art; ORIGINAL visual design — do not copy any existing app's UI layout, icons,
+or branding. Design language: native macOS 26, SwiftUI, system Liquid Glass
+materials, translucency, spring animations. Polished, fast, invisible until needed.
+
+## Stack (locked)
+- Swift 6, SwiftUI-first (AppKit interop where SwiftUI can't reach: global hotkeys,
+  NSPanel overlays, screen-edge windows)
+- ScreenCaptureKit for all capture and recording (no deprecated CGWindowList APIs)
+- Vision framework for on-device OCR
+- AVFoundation for recording pipeline; GIF export via CGImageDestination
+- SwiftData for capture history metadata; files on disk in app container
+- No third-party dependencies without asking first
+- Min target: macOS 15; use macOS 26 glass APIs behind availability checks
+
+## Architecture invariants
+- Menu bar app (LSUIElement). No dock icon, no main window.
+- Every capture flows through one pipeline: CaptureEngine → CaptureResult →
+  QuickAccessOverlay → (save | copy | annotate | pin | share). No feature bypasses it.
+- CaptureEngine is protocol-driven: AreaCapture, WindowCapture, FullscreenCapture,
+  ScrollingCapture, RecordingCapture all implement one Capturable protocol. UI never
+  talks to ScreenCaptureKit directly.
+- Hotkeys: one HotkeyRegistry, user-remappable, persisted. No hardcoded shortcuts
+  scattered in features.
+- Settings: single typed SettingsStore (UserDefaults-backed). Every behavior that
+  CleanShot-class apps make configurable should be configurable here.
+- All processing on-device. OCR never leaves the machine. Cloud upload (M6) is
+  opt-in and isolated behind an Uploader protocol.
+- Annotation documents are non-destructive: original bitmap + annotation layer list,
+  serializable to a project file format (re-editable later).
+
+## Feature scope (full parity list — built milestone by milestone, NOT all at once)
+Capture: area, window (smart window detection, clean edges, optional shadow),
+fullscreen, scrolling capture, all-in-one mode, self-timer capture, freeze screen,
+crosshair + magnifier for precision, hide desktop icons during capture, wallpaper
+override, capture previous area again.
+Recording: video + optimized GIF; region/window/fullscreen; mic, system audio,
+webcam overlay (position/size/shape); show mouse clicks and keystrokes; pause/resume;
+trim after recording.
+Annotate: arrow, line, rectangle, ellipse, freehand, highlighter (smart word-snap),
+text, auto-numbered counter badges, blur + pixelate redaction, crop, background tool
+(padding, gradient/color/image backdrop, aspect presets for social), merge multiple
+screenshots into one canvas, undo/redo, save as re-editable project file.
+Post-capture: Quick Access Overlay (thumbnail slides into corner; drag out, copy,
+save, annotate, pin, dismiss; stacks multiple captures), pin capture as floating
+always-on-top window, OCR text capture (select area → text to clipboard, on-device).
+Organization: capture history (retention up to 1 month, filter by type,
+restore/delete), per-action configurable hotkeys, file naming templates, save
+location, format (PNG/JPEG), retina scaling options.
+Later (M6, needs decision): cloud upload with shareable link.
+
+## Milestones (one at a time; do not start a milestone early)
+- M0 App shell: menu bar app, HotkeyRegistry, SettingsStore, permissions onboarding
+  flow (Screen Recording TCC request + status detection), settings window skeleton.
+- M1 Core capture: area (crosshair + magnifier), window, fullscreen via
+  ScreenCaptureKit; Quick Access Overlay with save/copy/drag/dismiss; file naming +
+  save location settings. This milestone defines the pipeline everything else rides on.
+- M2 Annotation editor: full tool set above, non-destructive layer model, project
+  file format, undo/redo.
+- M3 Recording: video first, then GIF export; region/window/fullscreen; audio +
+  webcam; clicks/keystrokes overlay.
+- M4 Precision + utility: freeze screen, self-timer, hide desktop icons, pin
+  capture, OCR.
+- M5 Scrolling capture + history: stitching engine (hardest feature — isolate it),
+  SwiftData history with retention + filtering.
+- M6 Cloud sharing (design doc first, needs owner approval on backend).
+
+## Process (non-negotiable)
+- GROUNDING FIRST: before proposing any plan for a milestone, read the actual
+  current codebase and report what exists. Never plan from assumptions.
+- Slice-and-approve: work lands in small reviewable commits. After each commit:
+  build green, all tests green, report with screenshot or screen recording of the
+  running feature, then STOP and wait for approval before the next slice.
+- Build gate: `xcodebuild build test` (or `swift build && swift test` for the core
+  package) must pass before any commit. A broken existing test means behavior moved
+  — that's a bug, not a pass.
+- Commit every completed slice to git. Work that isn't committed doesn't exist.
+- Visual features require visual proof: attach a screenshot of the rendered UI or
+  a recording of the interaction. "It compiles" is not proof.
+- One concern per report, not a list. Resolve your own questions where the contract
+  answers them; escalate only genuine judgment calls.
+- Permissions, signing, notarization, and any System Settings steps are the owner's
+  lane — tell me what to click, don't attempt workarounds.
+- Separate business logic (capture engine, annotation model, stitching, OCR) into a
+  testable Swift package with unit tests; UI layer stays thin.
+
+## Design bar
+Read like a native Apple utility: SF Symbols, system materials, Liquid Glass where
+available, spring animations, dark/light mode, full keyboard navigation. Every
+overlay and panel gets deliberate design attention — no default-styled placeholder
+UI. When building any visual surface, render it and look at it before reporting.
