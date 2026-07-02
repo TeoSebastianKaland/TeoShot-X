@@ -19,11 +19,25 @@ struct TeoShotXApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra("TeoShot X", systemImage: "camera.viewfinder") {
+        MenuBarExtra {
             StatusMenu(
                 permissions: appDelegate.permissions,
                 showOnboarding: { appDelegate.showOnboarding() }
             )
+        } label: {
+            MenuBarIcon(state: appDelegate.menuBarState)
         }
+    }
+}
+
+/// Dedicated view so the observable read happens inside a View body —
+/// MenuBarExtra's scene-level label closure does not re-evaluate on
+/// @Observable changes, a child view does.
+private struct MenuBarIcon: View {
+    var state: MenuBarState
+
+    var body: some View {
+        Image(systemName: state.isFlashing ? "bolt.fill" : "camera.viewfinder")
+            .accessibilityLabel("TeoShot X")
     }
 }

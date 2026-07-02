@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import TeoShotKit
 
 /// Owns app-lifecycle glue SwiftUI scenes can't express: the launch-time
@@ -6,10 +7,22 @@ import TeoShotKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissions = PermissionsModel()
+    let menuBarState = MenuBarState()
+    let hotkeys = HotkeyRegistry(registrar: CarbonHotkeyRegistrar())
 
     private var onboardingController: OnboardingWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "hotkeys")
+        hotkeys.setHandler(for: .captureArea) { [menuBarState] in
+            // M1 routes this into the CaptureEngine pipeline; until then the
+            // icon flash is the visible proof the global hotkey fired.
+            log.info("captureArea hotkey fired")
+            menuBarState.flash()
+        }
+        hotkeys.applyDefaultBindingsIfFirstRun()
+        log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
+
         // Model init read the launch preflight; that's accurate at launch.
         if !permissions.screenRecordingGranted {
             showOnboarding()
