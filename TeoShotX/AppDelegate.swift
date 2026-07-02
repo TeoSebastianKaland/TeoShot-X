@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissions = PermissionsModel()
     let menuBarState = MenuBarState()
     let hotkeys = HotkeyRegistry(registrar: CarbonHotkeyRegistrar())
+    let settings = SettingsStore()
 
     private var onboardingController: OnboardingWindowController?
 

@@ -1,0 +1,84 @@
+import Foundation
+import Observation
+
+/// Output format for still captures.
+public enum ImageFormat: String, CaseIterable, Codable, Sendable {
+    case png
+    case jpeg
+
+    public var fileExtension: String { rawValue }
+}
+
+/// How captures taken on a Retina display are scaled when saved.
+public enum RetinaScaling: String, CaseIterable, Codable, Sendable {
+    /// Keep native pixel density (2x on Retina).
+    case native
+    /// Downscale to 1x points-size.
+    case downscaled1x
+}
+
+/// Single typed source of truth for user preferences, UserDefaults-backed.
+/// Every configurable behavior reads from here; features never touch
+/// UserDefaults directly. Unknown/corrupt stored values fall back to
+/// defaults rather than failing.
+@Observable @MainActor
+public final class SettingsStore {
+    /// Directory captures are saved to. Default: the user's Desktop.
+    public var saveLocation: URL {
+        didSet { defaults.set(saveLocation.path, forKey: Key.saveLocation) }
+    }
+
+    /// File-name template; token rendering ships with the capture pipeline
+    /// (M1). Tokens follow strftime-style placeholders.
+    public var fileNamingTemplate: String {
+        didSet { defaults.set(fileNamingTemplate, forKey: Key.fileNamingTemplate) }
+    }
+
+    public var imageFormat: ImageFormat {
+        didSet { defaults.set(imageFormat.rawValue, forKey: Key.imageFormat) }
+    }
+
+    public var retinaScaling: RetinaScaling {
+        didSet { defaults.set(retinaScaling.rawValue, forKey: Key.retinaScaling) }
+    }
+
+    /// The stored preference; applying it via SMAppService is the app
+    /// layer's job (settings window, Slice 5).
+    public var launchAtLogin: Bool {
+        didSet { defaults.set(launchAtLogin, forKey: Key.launchAtLogin) }
+    }
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+
+        if let path = defaults.string(forKey: Key.saveLocation) {
+            saveLocation = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            saveLocation = Self.defaultSaveLocation
+        }
+        fileNamingTemplate = defaults.string(forKey: Key.fileNamingTemplate)
+            ?? Self.defaultFileNamingTemplate
+        imageFormat = defaults.string(forKey: Key.imageFormat)
+            .flatMap(ImageFormat.init(rawValue:)) ?? .png
+        retinaScaling = defaults.string(forKey: Key.retinaScaling)
+            .flatMap(RetinaScaling.init(rawValue:)) ?? .native
+        launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
+    }
+
+    public static var defaultSaveLocation: URL {
+        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    public static let defaultFileNamingTemplate = "TeoShot %y-%m-%d at %H.%M.%S"
+
+    private enum Key {
+        static let saveLocation = "settings.saveLocation"
+        static let fileNamingTemplate = "settings.fileNamingTemplate"
+        static let imageFormat = "settings.imageFormat"
+        static let retinaScaling = "settings.retinaScaling"
+        static let launchAtLogin = "settings.launchAtLogin"
+    }
+}
