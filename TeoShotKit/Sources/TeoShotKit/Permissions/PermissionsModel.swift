@@ -14,13 +14,16 @@ public final class PermissionsModel {
 
     private let checker: any ScreenRecordingPermissionChecking
     private let prober: (any ScreenRecordingProbing)?
+    private let requester: (any ScreenRecordingRequesting)?
 
     public init(
         checker: any ScreenRecordingPermissionChecking = SystemScreenRecordingChecker(),
-        prober: (any ScreenRecordingProbing)? = ChildProcessScreenRecordingProber()
+        prober: (any ScreenRecordingProbing)? = ChildProcessScreenRecordingProber(),
+        requester: (any ScreenRecordingRequesting)? = SCKScreenRecordingRequester()
     ) {
         self.checker = checker
         self.prober = prober
+        self.requester = requester
         self.screenRecordingGranted = checker.isGranted()
     }
 
@@ -34,11 +37,18 @@ public final class PermissionsModel {
         }
     }
 
-    /// Requests access (shows the system prompt at most once per TCC reset)
-    /// and updates state with the result.
+    /// Requests access and updates state with the result. Two stages:
+    /// the legacy CG request (classic prompt path), then — because that
+    /// alone doesn't re-register the app in the Screen Recording pane
+    /// after a TCC reset — a genuine ScreenCaptureKit attempt, which
+    /// registers the entry and prompts when unauthorized.
     @discardableResult
-    public func requestScreenRecordingAccess() -> Bool {
-        screenRecordingGranted = checker.requestAccess()
-        return screenRecordingGranted
+    public func requestScreenRecordingAccess() async -> Bool {
+        var granted = checker.requestAccess()
+        if !granted, let requester {
+            granted = await requester.attemptCaptureAccess()
+        }
+        screenRecordingGranted = granted
+        return granted
     }
 }

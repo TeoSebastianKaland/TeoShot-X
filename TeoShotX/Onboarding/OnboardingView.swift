@@ -114,12 +114,14 @@ struct OnboardingView: View {
     private var granted: Bool { permissions.screenRecordingGranted }
 
     private func requestOrOpenSettings() {
-        if permissions.requestScreenRecordingAccess() { return }
-        if didRequestBefore {
-            // The one-time system prompt is spent; send the user to the pane.
-            openPrivacySettings()
+        Task {
+            if await permissions.requestScreenRecordingAccess() { return }
+            if didRequestBefore {
+                // The one-time system prompt is spent; send the user to the pane.
+                openPrivacySettings()
+            }
+            didRequestBefore = true
         }
-        didRequestBefore = true
     }
 
     private func openPrivacySettings() {
