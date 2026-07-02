@@ -8,6 +8,8 @@ struct StatusMenu: View {
     var permissions: PermissionsModel
     var showOnboarding: () -> Void
 
+    @Environment(\.openSettings) private var openSettings
+
     /// Flips in M1 when the capture pipeline exists.
     private let captureImplemented = false
 
@@ -40,8 +42,11 @@ struct StatusMenu: View {
 
         Divider()
 
-        Button("Settings…", systemImage: "gearshape") {}
-            .disabled(true)
+        Button("Settings…", systemImage: "gearshape") {
+            NSApp.activate()
+            openSettings()
+        }
+        .keyboardShortcut(",")
 
         Divider()
 

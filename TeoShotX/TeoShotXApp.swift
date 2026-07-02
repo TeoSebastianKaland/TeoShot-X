@@ -27,6 +27,15 @@ struct TeoShotXApp: App {
         } label: {
             MenuBarIcon(state: appDelegate.menuBarState)
         }
+
+        Settings {
+            SettingsRootView(
+                settings: appDelegate.settings,
+                hotkeys: appDelegate.hotkeys,
+                permissions: appDelegate.permissions,
+                showOnboarding: { appDelegate.showOnboarding() }
+            )
+        }
     }
 }
 
