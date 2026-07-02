@@ -21,16 +21,12 @@ struct OnboardingView: View {
         .frame(width: 460)
         .task {
             // Live refresh while the window is up: a System Settings toggle
-            // doesn't notify us, and preflight is cheap.
+            // doesn't notify us, and in-process preflight is frozen at
+            // launch, so poll the child-process probe.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                permissions.refresh()
+                await permissions.refreshEffectiveGrant()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(
-            for: NSApplication.didBecomeActiveNotification)
-        ) { _ in
-            permissions.refresh()
         }
     }
 

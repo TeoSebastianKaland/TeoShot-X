@@ -10,14 +10,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingController: OnboardingWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        permissions.refresh()
+        // Model init read the launch preflight; that's accurate at launch.
         if !permissions.screenRecordingGranted {
             showOnboarding()
         }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        permissions.refresh()
+        Task { await permissions.refreshEffectiveGrant() }
     }
 
     func showOnboarding() {

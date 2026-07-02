@@ -19,7 +19,7 @@ struct StatusMenu: View {
             menuItems
         }
         .onAppear {
-            permissions.refresh()
+            Task { await permissions.refreshEffectiveGrant() }
         }
     }
 
