@@ -15,14 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
     private var onboardingController: OnboardingWindowController?
+    private var areaSelection: AreaSelectionController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "hotkeys")
-        hotkeys.setHandler(for: .captureArea) { [menuBarState] in
-            // M1 routes this into the CaptureEngine pipeline; until then the
-            // icon flash is the visible proof the global hotkey fired.
-            log.info("captureArea hotkey fired")
-            menuBarState.flash()
+        hotkeys.setHandler(for: .captureArea) { [weak self] in
+            self?.captureArea()
         }
         hotkeys.applyDefaultBindingsIfFirstRun()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
@@ -43,16 +41,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             do {
                 let result = try await captureEngine.perform(FullscreenCapture())
-                let options = settings.saveOptions
-                let url = try await Task.detached {
-                    try CaptureSaver().save(result, options: options)
-                }.value
-                log.info("saved capture: \(url.path)")
-                menuBarState.flash()
+                try await deliver(result)
             } catch {
                 log.error("fullscreen capture failed: \(error)")
             }
         }
+    }
+
+    /// Area capture: per-display screen snapshots feed the magnifier, then
+    /// the overlay session runs, then the selected region is captured with
+    /// the overlay windows excluded from the content filter.
+    func captureArea() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard areaSelection == nil else { return }
+        let controller = AreaSelectionController()
+        areaSelection = controller
+
+        Task {
+            var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
+            for screen in NSScreen.screens {
+                guard let displayID = screen.displayID else { continue }
+                if let shot = try? await captureEngine.perform(FullscreenCapture(displayID: displayID)) {
+                    backdrops[displayID] = shot
+                }
+            }
+            controller.begin(backdrops: backdrops) { [weak self] outcome in
+                guard let self else { return }
+                guard case .selected(let selection) = outcome else {
+                    self.areaSelection = nil
+                    return
+                }
+                Task {
+                    defer {
+                        controller.teardown()
+                        self.areaSelection = nil
+                    }
+                    do {
+                        let result = try await self.captureEngine.perform(AreaCapture(
+                            displayID: selection.displayID,
+                            sourceRect: selection.sourceRect,
+                            excludedWindowIDs: selection.excludedWindowIDs
+                        ))
+                        try await self.deliver(result)
+                    } catch {
+                        self.log.error("area capture failed: \(error)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func deliver(_ result: CaptureResult) async throws {
+        let options = settings.saveOptions
+        let url = try await Task.detached {
+            try CaptureSaver().save(result, options: options)
+        }.value
+        log.info("saved capture: \(url.path)")
+        menuBarState.flash()
     }
 
     func showOnboarding() {

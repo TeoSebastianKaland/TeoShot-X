@@ -23,6 +23,7 @@ struct TeoShotXApp: App {
             StatusMenu(
                 permissions: appDelegate.permissions,
                 showOnboarding: { appDelegate.showOnboarding() },
+                captureArea: { appDelegate.captureArea() },
                 captureFullscreen: { appDelegate.captureFullscreen() }
             )
         } label: {

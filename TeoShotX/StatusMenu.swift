@@ -7,12 +7,12 @@ import TeoShotKit
 struct StatusMenu: View {
     var permissions: PermissionsModel
     var showOnboarding: () -> Void
+    var captureArea: () -> Void
     var captureFullscreen: () -> Void
 
     @Environment(\.openSettings) private var openSettings
 
-    /// Flips per action as capturers land: area in M1 Slice 3, recording in M3.
-    private let areaCaptureImplemented = false
+    /// Flips when M3 lands the recording pipeline.
     private let recordingImplemented = false
 
     var body: some View {
@@ -29,8 +29,10 @@ struct StatusMenu: View {
 
     @ViewBuilder
     private var menuItems: some View {
-        Button("Capture Area", systemImage: "rectangle.dashed") {}
-            .disabled(!areaCaptureImplemented || !permissions.screenRecordingGranted)
+        Button("Capture Area", systemImage: "rectangle.dashed") {
+            captureArea()
+        }
+        .disabled(!permissions.screenRecordingGranted)
         Button("Capture Fullscreen", systemImage: "display") {
             captureFullscreen()
         }
