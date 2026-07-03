@@ -37,13 +37,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await permissions.refreshEffectiveGrant() }
     }
 
-    /// Slice 1 delivery is the pasteboard; the Quick Access Overlay takes
-    /// over as the post-capture route in Slice 4.
+    /// Captures flow into the save pipeline; the Quick Access Overlay
+    /// becomes the post-capture route in Slice 4.
     func captureFullscreen() {
         Task {
             do {
                 let result = try await captureEngine.perform(FullscreenCapture())
-                CapturePasteboard.write(result)
+                let options = settings.saveOptions
+                let url = try await Task.detached {
+                    try CaptureSaver().save(result, options: options)
+                }.value
+                log.info("saved capture: \(url.path)")
                 menuBarState.flash()
             } catch {
                 log.error("fullscreen capture failed: \(error)")

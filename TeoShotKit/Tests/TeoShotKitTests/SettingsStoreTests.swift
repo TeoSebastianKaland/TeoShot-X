@@ -57,6 +57,28 @@ struct SettingsStoreTests {
         suite.removePersistentDomain(forName: suiteName)
     }
 
+    @Test func storedLegacyDefaultTemplateMigratesToCurrentDefault() {
+        let suiteName = "SettingsLegacyTemplateTest"
+        let suite = freshSuite(suiteName)
+        suite.set(SettingsStore.legacyDefaultFileNamingTemplate, forKey: "settings.fileNamingTemplate")
+
+        let store = SettingsStore(defaults: suite)
+        #expect(store.fileNamingTemplate == SettingsStore.defaultFileNamingTemplate)
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func storedCustomTemplateSurvivesMigration() {
+        let suiteName = "SettingsCustomTemplateTest"
+        let suite = freshSuite(suiteName)
+        suite.set("Shot %y!", forKey: "settings.fileNamingTemplate")
+
+        let store = SettingsStore(defaults: suite)
+        #expect(store.fileNamingTemplate == "Shot %y!")
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
     @Test func mutationsAreObservable() async {
         let store = SettingsStore(defaults: freshSuite("SettingsObservationTest"))
 

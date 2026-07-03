@@ -58,8 +58,15 @@ public final class SettingsStore {
         } else {
             saveLocation = Self.defaultSaveLocation
         }
-        fileNamingTemplate = defaults.string(forKey: Key.fileNamingTemplate)
-            ?? Self.defaultFileNamingTemplate
+        // A stored template equal to the pre-M1 default is a phantom write
+        // (the settings TextField persisted the untouched default), not a
+        // user choice — migrate it to the current default.
+        let storedTemplate = defaults.string(forKey: Key.fileNamingTemplate)
+        if let storedTemplate, storedTemplate != Self.legacyDefaultFileNamingTemplate {
+            fileNamingTemplate = storedTemplate
+        } else {
+            fileNamingTemplate = Self.defaultFileNamingTemplate
+        }
         imageFormat = defaults.string(forKey: Key.imageFormat)
             .flatMap(ImageFormat.init(rawValue:)) ?? .png
         retinaScaling = defaults.string(forKey: Key.retinaScaling)
@@ -72,7 +79,10 @@ public final class SettingsStore {
             ?? FileManager.default.homeDirectoryForCurrentUser
     }
 
-    public static let defaultFileNamingTemplate = "TeoShot %y-%m-%d at %H.%M.%S"
+    nonisolated public static let defaultFileNamingTemplate = "TeoShot %Y-%m-%d at %H.%M.%S"
+
+    /// The M0 default (2-digit year), recognized only for migration.
+    nonisolated static let legacyDefaultFileNamingTemplate = "TeoShot %y-%m-%d at %H.%M.%S"
 
     private enum Key {
         static let saveLocation = "settings.saveLocation"

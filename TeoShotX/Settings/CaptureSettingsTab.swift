@@ -18,7 +18,7 @@ struct CaptureSettingsTab: View {
                 }
 
                 TextField("File name template", text: $settings.fileNamingTemplate)
-                Text("Tokens: %y year · %m month · %d day · %H hour · %M minute · %S second")
+                Text("Tokens: %Y year · %y 2-digit year · %m month · %d day · %H hour · %M minute · %S second")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
