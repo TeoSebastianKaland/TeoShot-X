@@ -22,7 +22,8 @@ struct TeoShotXApp: App {
         MenuBarExtra {
             StatusMenu(
                 permissions: appDelegate.permissions,
-                showOnboarding: { appDelegate.showOnboarding() }
+                showOnboarding: { appDelegate.showOnboarding() },
+                captureFullscreen: { appDelegate.captureFullscreen() }
             )
         } label: {
             MenuBarIcon(state: appDelegate.menuBarState)

@@ -1,5 +1,4 @@
 import SwiftUI
-import TeoShotKit
 
 struct AboutTab: View {
     var body: some View {
@@ -8,7 +7,7 @@ struct AboutTab: View {
 
             Text("TeoShot X")
                 .font(.title2.weight(.semibold))
-            Text("Version \(TeoShotKitInfo.version)")
+            Text("Version \(AppInfo.marketingVersion)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 

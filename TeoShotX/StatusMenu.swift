@@ -7,11 +7,13 @@ import TeoShotKit
 struct StatusMenu: View {
     var permissions: PermissionsModel
     var showOnboarding: () -> Void
+    var captureFullscreen: () -> Void
 
     @Environment(\.openSettings) private var openSettings
 
-    /// Flips in M1 when the capture pipeline exists.
-    private let captureImplemented = false
+    /// Flips per action as capturers land: area in M1 Slice 3, recording in M3.
+    private let areaCaptureImplemented = false
+    private let recordingImplemented = false
 
     var body: some View {
         // Menu open is a focus event: opening the status menu does not
@@ -28,9 +30,13 @@ struct StatusMenu: View {
     @ViewBuilder
     private var menuItems: some View {
         Button("Capture Area", systemImage: "rectangle.dashed") {}
-            .disabled(!captureImplemented || !permissions.screenRecordingGranted)
+            .disabled(!areaCaptureImplemented || !permissions.screenRecordingGranted)
+        Button("Capture Fullscreen", systemImage: "display") {
+            captureFullscreen()
+        }
+        .disabled(!permissions.screenRecordingGranted)
         Button("Record Screen", systemImage: "record.circle") {}
-            .disabled(!captureImplemented || !permissions.screenRecordingGranted)
+            .disabled(!recordingImplemented || !permissions.screenRecordingGranted)
 
         if !permissions.screenRecordingGranted {
             Divider()
@@ -50,7 +56,7 @@ struct StatusMenu: View {
 
         Divider()
 
-        Text("TeoShot X \(TeoShotKitInfo.version)")
+        Text("TeoShot X \(AppInfo.marketingVersion)")
 
         Button("Quit TeoShot X") {
             NSApplication.shared.terminate(nil)

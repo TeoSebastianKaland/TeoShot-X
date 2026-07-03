@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let menuBarState = MenuBarState()
     let hotkeys = HotkeyRegistry(registrar: CarbonHotkeyRegistrar())
     let settings = SettingsStore()
+    let captureEngine = CaptureEngine()
+
+    private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
     private var onboardingController: OnboardingWindowController?
 
@@ -32,6 +35,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await permissions.refreshEffectiveGrant() }
+    }
+
+    /// Slice 1 delivery is the pasteboard; the Quick Access Overlay takes
+    /// over as the post-capture route in Slice 4.
+    func captureFullscreen() {
+        Task {
+            do {
+                let result = try await captureEngine.perform(FullscreenCapture())
+                CapturePasteboard.write(result)
+                menuBarState.flash()
+            } catch {
+                log.error("fullscreen capture failed: \(error)")
+            }
+        }
     }
 
     func showOnboarding() {
