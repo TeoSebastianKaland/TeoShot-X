@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let hotkeys = HotkeyRegistry(registrar: CarbonHotkeyRegistrar())
     let settings = SettingsStore()
     let captureEngine = CaptureEngine()
+    private(set) lazy var quickAccess = QuickAccessOverlayController(settings: settings)
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
@@ -41,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             do {
                 let result = try await captureEngine.perform(FullscreenCapture())
-                try await deliver(result)
+                deliver(result)
             } catch {
                 log.error("fullscreen capture failed: \(error)")
             }
@@ -85,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             sourceRect: selection.sourceRect,
                             excludedWindowIDs: selection.excludedWindowIDs
                         ))
-                        try await self.deliver(result)
+                        self.deliver(result)
                     } catch {
                         self.log.error("area capture failed: \(error)")
                     }
@@ -94,13 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func deliver(_ result: CaptureResult) async throws {
-        let options = settings.saveOptions
-        let url = try await Task.detached {
-            try CaptureSaver().save(result, options: options)
-        }.value
-        log.info("saved capture: \(url.path)")
-        menuBarState.flash()
+    /// Single post-capture route: every capture becomes a Quick Access
+    /// card; disk and pasteboard are reached only through its actions.
+    /// The card appearing is the success cue, so no icon flash here.
+    private func deliver(_ result: CaptureResult) {
+        quickAccess.present(result)
     }
 
     func showOnboarding() {
