@@ -48,32 +48,13 @@ public struct CaptureSaver: Sendable {
             at: options.directory, withIntermediateDirectories: true
         )
         let base = FilenameTemplateRenderer.render(options.template, date: result.capturedAt)
-        let url = Self.collisionFreeURL(
+        let url = SaveNaming.collisionFreeURL(
             in: options.directory,
             base: base,
             fileExtension: options.format.fileExtension,
             fileManager: fileManager
         )
         try ImageWriter.write(result, scaling: options.scaling, format: options.format, to: url)
-        return url
-    }
-
-    static func collisionFreeURL(
-        in directory: URL,
-        base: String,
-        fileExtension: String,
-        fileManager: FileManager
-    ) -> URL {
-        func candidate(_ suffix: String) -> URL {
-            directory.appendingPathComponent(base + suffix)
-                .appendingPathExtension(fileExtension)
-        }
-        var url = candidate("")
-        var counter = 2
-        while fileManager.fileExists(atPath: url.path) {
-            url = candidate(" \(counter)")
-            counter += 1
-        }
         return url
     }
 }
