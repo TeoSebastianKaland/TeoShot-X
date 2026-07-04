@@ -70,9 +70,10 @@ private struct QuickAccessCard: View {
             barButton("Copy", systemImage: "doc.on.doc") {
                 controller.copy(item)
             }
-            barButton("Annotate", systemImage: "pencil.and.outline") {}
-                .disabled(true)
-                .help("Annotation arrives with the editor")
+            barButton("Annotate", systemImage: "pencil.and.outline") {
+                controller.annotate(item)
+            }
+            .help("Annotate")
             Spacer(minLength: 0)
             barButton("Dismiss", systemImage: "xmark") {
                 controller.dismiss(item)

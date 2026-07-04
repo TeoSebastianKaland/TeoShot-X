@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingController: OnboardingWindowController?
     private var areaSelection: AreaSelectionController?
     private var windowPick: WindowPickController?
+    private var editors: [UUID: EditorWindowController] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "hotkeys")
@@ -33,10 +34,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
 
+        quickAccess.annotateHandler = { [weak self] result in
+            self?.openEditor(for: result)
+        }
+
         // Model init read the launch preflight; that's accurate at launch.
         if !permissions.screenRecordingGranted {
             showOnboarding()
         }
+    }
+
+    func openEditor(for result: CaptureResult) {
+        let editor = EditorWindowController(result: result, settings: settings)
+        editor.onClose = { [weak self] id in self?.editors[id] = nil }
+        editors[editor.id] = editor
+        editor.show()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

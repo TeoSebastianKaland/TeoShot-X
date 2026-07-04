@@ -23,6 +23,9 @@ final class QuickAccessOverlayController {
     private let settings: SettingsStore
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "quickaccess")
 
+    /// Set by the app delegate; opens the annotation editor.
+    var annotateHandler: ((CaptureResult) -> Void)?
+
     init(settings: SettingsStore) {
         self.settings = settings
     }
@@ -60,6 +63,13 @@ final class QuickAccessOverlayController {
     }
 
     func dismiss(_ item: QuickAccessItem) {
+        remove(item)
+    }
+
+    /// Routes the capture into the editor; like save/copy, the card's job
+    /// is done and it leaves the stack.
+    func annotate(_ item: QuickAccessItem) {
+        annotateHandler?(item.result)
         remove(item)
     }
 
