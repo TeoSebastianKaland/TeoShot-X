@@ -42,6 +42,11 @@ public final class SettingsStore {
         didSet { defaults.set(retinaScaling.rawValue, forKey: Key.retinaScaling) }
     }
 
+    /// Whether window captures include the standard macOS window shadow.
+    public var windowCaptureIncludesShadow: Bool {
+        didSet { defaults.set(windowCaptureIncludesShadow, forKey: Key.windowCaptureShadow) }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -71,6 +76,8 @@ public final class SettingsStore {
             .flatMap(ImageFormat.init(rawValue:)) ?? .png
         retinaScaling = defaults.string(forKey: Key.retinaScaling)
             .flatMap(RetinaScaling.init(rawValue:)) ?? .native
+        windowCaptureIncludesShadow =
+            defaults.object(forKey: Key.windowCaptureShadow) as? Bool ?? true
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -89,6 +96,7 @@ public final class SettingsStore {
         static let fileNamingTemplate = "settings.fileNamingTemplate"
         static let imageFormat = "settings.imageFormat"
         static let retinaScaling = "settings.retinaScaling"
+        static let windowCaptureShadow = "settings.windowCaptureShadow"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

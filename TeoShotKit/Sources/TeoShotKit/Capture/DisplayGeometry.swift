@@ -51,4 +51,21 @@ public enum DisplayGeometry {
     ) -> CGPoint {
         CGPoint(x: point.x - screenFrame.minX, y: screenFrame.maxY - point.y)
     }
+
+    /// CG-global rect (top-left origin, as the window server reports
+    /// window frames) → local rect on a display whose CG bounds are given.
+    /// Same orientation on both sides, so it's a pure translation.
+    public static func topLeftLocalRect(
+        fromCGGlobal rect: CGRect, displayBoundsCG: CGRect
+    ) -> CGRect {
+        rect.offsetBy(dx: -displayBoundsCG.minX, dy: -displayBoundsCG.minY)
+    }
+
+    /// AppKit-global point (bottom-left origin) → CG-global point (top-left
+    /// origin). The two spaces share the primary display's top edge.
+    public static func cgGlobalPoint(
+        fromAppKitGlobal point: CGPoint, primaryDisplayHeight: CGFloat
+    ) -> CGPoint {
+        CGPoint(x: point.x, y: primaryDisplayHeight - point.y)
+    }
 }

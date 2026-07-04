@@ -10,4 +10,6 @@ public enum CaptureError: Error, Equatable, Sendable {
     /// No display matched the capture request (disconnected mid-flight, or
     /// SCShareableContent returned an empty display list).
     case noDisplayFound
+    /// The picked window closed between pick and capture.
+    case windowNotFound
 }

@@ -97,4 +97,38 @@ struct DisplayGeometryTests {
             fromGlobal: CGPoint(x: 300, y: 2000), screenFrame: aboveFrame
         ) == CGPoint(x: 100, y: 100))
     }
+
+    // MARK: CG-global (window-server) space
+
+    @Test func cgGlobalRectTranslatesToDisplayLocal() {
+        // Secondary display left of main in CG space: bounds (-1920, 0).
+        let display = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
+        let window = CGRect(x: -1820, y: 60, width: 400, height: 300)
+
+        #expect(DisplayGeometry.topLeftLocalRect(fromCGGlobal: window, displayBoundsCG: display)
+            == CGRect(x: 100, y: 60, width: 400, height: 300))
+    }
+
+    @Test func appKitGlobalPointConvertsToCGGlobal() {
+        // On a 900pt-tall primary display, AppKit y 100 (from bottom) is
+        // CG y 800 (from top); x is shared.
+        #expect(DisplayGeometry.cgGlobalPoint(
+            fromAppKitGlobal: CGPoint(x: 640, y: 100), primaryDisplayHeight: 900
+        ) == CGPoint(x: 640, y: 800))
+    }
+}
+
+struct WindowPickTests {
+    private let front = PickableWindow(id: 1, frame: CGRect(x: 100, y: 100, width: 400, height: 300))
+    private let back = PickableWindow(id: 2, frame: CGRect(x: 200, y: 150, width: 600, height: 500))
+
+    @Test func frontmostWindowWinsWhereWindowsOverlap() {
+        let windows = [front, back] // front-to-back order
+        // (250, 200) is inside both; the frontmost must win.
+        #expect(WindowEnumerator.frontmostWindow(at: CGPoint(x: 250, y: 200), in: windows)?.id == 1)
+        // (700, 500) is only inside the back window.
+        #expect(WindowEnumerator.frontmostWindow(at: CGPoint(x: 700, y: 500), in: windows)?.id == 2)
+        // (50, 50) hits neither.
+        #expect(WindowEnumerator.frontmostWindow(at: CGPoint(x: 50, y: 50), in: windows) == nil)
+    }
 }

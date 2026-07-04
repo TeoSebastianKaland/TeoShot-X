@@ -132,20 +132,6 @@ struct AreaSelectionView: View {
     }
 }
 
-/// Dim layer covering the display with the current selection cut out.
-private struct DimShape: Shape {
-    var cutout: CGRect?
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRect(rect)
-        if let cutout {
-            path.addRect(cutout)
-        }
-        return path
-    }
-}
-
 /// Guide lines spanning the display through the cursor.
 private struct CrosshairShape: Shape {
     var point: CGPoint

@@ -24,6 +24,7 @@ struct TeoShotXApp: App {
                 permissions: appDelegate.permissions,
                 showOnboarding: { appDelegate.showOnboarding() },
                 captureArea: { appDelegate.captureArea() },
+                captureWindow: { appDelegate.captureWindow() },
                 captureFullscreen: { appDelegate.captureFullscreen() }
             )
         } label: {

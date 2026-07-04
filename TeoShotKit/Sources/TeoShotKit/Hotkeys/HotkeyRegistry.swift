@@ -10,17 +10,32 @@ public final class HotkeyRegistry {
     private var handlers: [HotkeyActionID: () -> Void] = [:]
     private var registrationIDs: [HotkeyActionID: UInt32] = [:]
     private var nextRegistrationID: UInt32 = 1
+    /// Actions the user has ever bound or explicitly cleared (plus defaults
+    /// already applied). A defaults pass never touches a configured action.
+    private var configuredActions: Set<HotkeyActionID>
     private let registrar: any GlobalHotkeyRegistrating
     private let store: any HotkeyBindingsPersisting
 
+    /// `legacyConfiguredActions`: for stores written before configured-action
+    /// tracking, the actions whose defaults existed back then — a legacy
+    /// store lacking one of them means the user cleared it deliberately.
     public init(
         registrar: any GlobalHotkeyRegistrating,
-        store: any HotkeyBindingsPersisting = UserDefaultsHotkeyStore()
+        store: any HotkeyBindingsPersisting = UserDefaultsHotkeyStore(),
+        legacyConfiguredActions: Set<HotkeyActionID> = HotkeyCombo.preTrackingDefaultActions
     ) {
         self.registrar = registrar
         self.store = store
+        let saved = store.loadBindings()
+        if let tracked = store.loadConfiguredActions() {
+            configuredActions = tracked
+        } else if let saved {
+            configuredActions = Set(saved.keys).union(legacyConfiguredActions)
+        } else {
+            configuredActions = []
+        }
         registrar.onHotkey = { [weak self] id in self?.dispatch(id) }
-        if let saved = store.loadBindings() {
+        if let saved {
             for (action, combo) in saved {
                 try? activate(combo, for: action)
             }
@@ -35,6 +50,7 @@ public final class HotkeyRegistry {
             throw HotkeyError.conflict(existing: owner)
         }
         try activate(combo, for: action)
+        markConfigured(action)
         store.save(bindings)
     }
 
@@ -44,18 +60,24 @@ public final class HotkeyRegistry {
             registrar.unregister(id: id)
         }
         bindings[action] = nil
+        markConfigured(action) // an explicit clear is a configuration
         store.save(bindings)
     }
 
-    /// Applies out-of-the-box bindings on first run only: a store that has
-    /// ever been saved (even empty) is the user's configuration.
-    public func applyDefaultBindingsIfFirstRun(
+    /// Additive defaults: fills only actions the user has never configured,
+    /// so new features get out-of-the-box hotkeys on upgrade while explicit
+    /// binds AND explicit clears are respected forever.
+    public func applyDefaultBindings(
         _ defaults: [HotkeyActionID: HotkeyCombo] = HotkeyCombo.defaultBindings
     ) {
-        guard store.loadBindings() == nil else { return }
-        for (action, combo) in defaults {
+        for (action, combo) in defaults where !configuredActions.contains(action) {
             try? bind(combo, to: action)
         }
+    }
+
+    private func markConfigured(_ action: HotkeyActionID) {
+        configuredActions.insert(action)
+        store.saveConfiguredActions(configuredActions)
     }
 
     public func setHandler(for action: HotkeyActionID, _ handler: @escaping () -> Void) {

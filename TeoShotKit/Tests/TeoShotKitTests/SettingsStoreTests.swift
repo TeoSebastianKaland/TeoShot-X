@@ -19,6 +19,7 @@ struct SettingsStoreTests {
         #expect(store.fileNamingTemplate == SettingsStore.defaultFileNamingTemplate)
         #expect(store.imageFormat == .png)
         #expect(store.retinaScaling == .native)
+        #expect(store.windowCaptureIncludesShadow == true)
         #expect(store.launchAtLogin == false)
     }
 
@@ -31,6 +32,7 @@ struct SettingsStoreTests {
         first.fileNamingTemplate = "Shot %H%M%S"
         first.imageFormat = .jpeg
         first.retinaScaling = .downscaled1x
+        first.windowCaptureIncludesShadow = false
         first.launchAtLogin = true
 
         // A second store over the same suite sees the persisted values.
@@ -39,6 +41,7 @@ struct SettingsStoreTests {
         #expect(second.fileNamingTemplate == "Shot %H%M%S")
         #expect(second.imageFormat == .jpeg)
         #expect(second.retinaScaling == .downscaled1x)
+        #expect(second.windowCaptureIncludesShadow == false)
         #expect(second.launchAtLogin == true)
 
         suite.removePersistentDomain(forName: suiteName)

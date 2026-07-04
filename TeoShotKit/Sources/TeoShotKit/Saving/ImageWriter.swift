@@ -19,7 +19,7 @@ public enum ImageWriter {
         format: ImageFormat,
         to url: URL
     ) throws {
-        let image: CGImage
+        var image: CGImage
         let pixelsPerPoint: CGFloat
         switch scaling {
         case .native:
@@ -28,6 +28,12 @@ public enum ImageWriter {
         case .downscaled1x:
             image = try downscaledToPoints(result)
             pixelsPerPoint = 1
+        }
+
+        // JPEG has no alpha channel; without flattening, transparent
+        // regions (e.g. around a window shadow) decode as black.
+        if format == .jpeg {
+            image = flattenedOntoWhite(image)
         }
 
         let type: UTType = format == .png ? .png : .jpeg
@@ -48,6 +54,24 @@ public enum ImageWriter {
         guard CGImageDestinationFinalize(destination) else {
             throw ImageWriteError.encodingFailed
         }
+    }
+
+    private static func flattenedOntoWhite(_ image: CGImage) -> CGImage {
+        guard let context = CGContext(
+            data: nil,
+            width: image.width,
+            height: image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return image
+        }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage() ?? image
     }
 
     private static func downscaledToPoints(_ result: CaptureResult) throws -> CGImage {

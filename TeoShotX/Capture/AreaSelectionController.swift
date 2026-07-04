@@ -20,7 +20,7 @@ final class AreaSelectionController {
         case cancelled
     }
 
-    private var panels: [AreaSelectionPanel] = []
+    private var panels: [CaptureOverlayPanel] = []
     private var keyMonitor: Any?
     private var completion: ((Outcome) -> Void)?
     private var cursorPushed = false
@@ -52,7 +52,7 @@ final class AreaSelectionController {
                 },
                 onCancel: { [weak self] in self?.cancel() }
             )
-            let panel = AreaSelectionPanel(frame: frame, content: view)
+            let panel = CaptureOverlayPanel(frame: frame, content: view)
             panels.append(panel)
             panel.orderFrontRegardless()
         }

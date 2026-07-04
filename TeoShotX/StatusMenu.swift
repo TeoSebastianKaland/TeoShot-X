@@ -8,6 +8,7 @@ struct StatusMenu: View {
     var permissions: PermissionsModel
     var showOnboarding: () -> Void
     var captureArea: () -> Void
+    var captureWindow: () -> Void
     var captureFullscreen: () -> Void
 
     @Environment(\.openSettings) private var openSettings
@@ -31,6 +32,10 @@ struct StatusMenu: View {
     private var menuItems: some View {
         Button("Capture Area", systemImage: "rectangle.dashed") {
             captureArea()
+        }
+        .disabled(!permissions.screenRecordingGranted)
+        Button("Capture Window", systemImage: "macwindow") {
+            captureWindow()
         }
         .disabled(!permissions.screenRecordingGranted)
         Button("Capture Fullscreen", systemImage: "display") {

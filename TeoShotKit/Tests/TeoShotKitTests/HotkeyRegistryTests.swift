@@ -25,12 +25,16 @@ private final class FakeRegistrar: GlobalHotkeyRegistrating {
 
 private final class InMemoryStore: HotkeyBindingsPersisting, @unchecked Sendable {
     var saved: [HotkeyActionID: HotkeyCombo]?
+    var savedConfigured: Set<HotkeyActionID>?
 
     func loadBindings() -> [HotkeyActionID: HotkeyCombo]? { saved }
     func save(_ bindings: [HotkeyActionID: HotkeyCombo]) { saved = bindings }
+    func loadConfiguredActions() -> Set<HotkeyActionID>? { savedConfigured }
+    func saveConfiguredActions(_ actions: Set<HotkeyActionID>) { savedConfigured = actions }
 }
 
 private let comboA = HotkeyCombo(keyCode: 21, modifiers: [.option, .shift])
+private let comboA2 = HotkeyCombo(keyCode: 23, modifiers: [.option, .shift])
 private let comboB = HotkeyCombo(keyCode: 15, modifiers: [.command, .shift])
 
 @MainActor
@@ -121,18 +125,57 @@ struct HotkeyRegistryTests {
         #expect(fired == 1)
     }
 
-    @Test func defaultsApplyOnFirstRunOnly() {
-        let fresh = InMemoryStore()
-        let registry = HotkeyRegistry(registrar: FakeRegistrar(), store: fresh)
-        registry.applyDefaultBindingsIfFirstRun([.captureArea: comboA])
-        #expect(registry.bindings[.captureArea] == comboA)
+    @Test func defaultsAllApplyOnFirstRun() {
+        let registry = HotkeyRegistry(registrar: FakeRegistrar(), store: InMemoryStore())
 
-        // A user who cleared everything has a saved-empty store: respected.
-        let cleared = InMemoryStore()
-        cleared.saved = [:]
-        let registry2 = HotkeyRegistry(registrar: FakeRegistrar(), store: cleared)
-        registry2.applyDefaultBindingsIfFirstRun([.captureArea: comboA])
-        #expect(registry2.bindings.isEmpty)
+        registry.applyDefaultBindings([.captureArea: comboA, .captureWindow: comboB])
+
+        #expect(registry.bindings[.captureArea] == comboA)
+        #expect(registry.bindings[.captureWindow] == comboB)
+    }
+
+    @Test func upgradeFillsOnlyGenuinelyNewActions() {
+        // An M0-era store: captureArea bound, no configured-action tracking.
+        let store = InMemoryStore()
+        store.saved = [.captureArea: comboB] // user rebound area to a custom combo
+        let registry = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
+
+        registry.applyDefaultBindings([.captureArea: comboA, .captureWindow: comboA2])
+
+        // The new action gets its default; the user's custom area combo is untouched.
+        #expect(registry.bindings[.captureWindow] == comboA2)
+        #expect(registry.bindings[.captureArea] == comboB)
+    }
+
+    @Test func preTrackingClearedDefaultStaysCleared() {
+        // M0 user cleared the only M0 default (captureArea): saved-empty
+        // store, no tracking. captureArea must stay cleared, but actions
+        // that never existed back then still get their defaults.
+        let store = InMemoryStore()
+        store.saved = [:]
+        let registry = HotkeyRegistry(
+            registrar: FakeRegistrar(), store: store,
+            legacyConfiguredActions: [.captureArea]
+        )
+
+        registry.applyDefaultBindings([.captureArea: comboA, .captureFullscreen: comboB])
+
+        #expect(registry.bindings[.captureArea] == nil)
+        #expect(registry.bindings[.captureFullscreen] == comboB)
+    }
+
+    @Test func explicitlyClearedActionStaysClearedAcrossRelaunch() throws {
+        let store = InMemoryStore()
+        let first = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
+        first.applyDefaultBindings([.captureArea: comboA, .captureWindow: comboB])
+        first.unbind(.captureWindow)
+
+        // Relaunch: defaults run again, the cleared action must stay empty.
+        let second = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
+        second.applyDefaultBindings([.captureArea: comboA, .captureWindow: comboB])
+
+        #expect(second.bindings[.captureWindow] == nil)
+        #expect(second.bindings[.captureArea] == comboA)
     }
 
     @Test func userDefaultsStoreRoundTrip() throws {
@@ -147,6 +190,12 @@ struct HotkeyRegistryTests {
 
         store.save([:])
         #expect(store.loadBindings() == [:]) // saved-empty ≠ never-saved
+
+        #expect(store.loadConfiguredActions() == nil) // never saved
+        store.saveConfiguredActions([.captureArea, .captureWindow])
+        #expect(store.loadConfiguredActions() == [.captureArea, .captureWindow])
+        store.saveConfiguredActions([])
+        #expect(store.loadConfiguredActions() == []) // saved-empty ≠ never-saved
         suite.removePersistentDomain(forName: "HotkeyStoreTests")
     }
 

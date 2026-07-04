@@ -17,13 +17,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var onboardingController: OnboardingWindowController?
     private var areaSelection: AreaSelectionController?
+    private var windowPick: WindowPickController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "hotkeys")
         hotkeys.setHandler(for: .captureArea) { [weak self] in
             self?.captureArea()
         }
-        hotkeys.applyDefaultBindingsIfFirstRun()
+        hotkeys.setHandler(for: .captureWindow) { [weak self] in
+            self?.captureWindow()
+        }
+        hotkeys.setHandler(for: .captureFullscreen) { [weak self] in
+            self?.captureFullscreen()
+        }
+        hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
 
         // Model init read the launch preflight; that's accurate at launch.
@@ -36,15 +43,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await permissions.refreshEffectiveGrant() }
     }
 
-    /// Captures flow into the save pipeline; the Quick Access Overlay
-    /// becomes the post-capture route in Slice 4.
+    /// Fullscreen captures the display under the cursor (main if the
+    /// cursor is between displays).
     func captureFullscreen() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let screens = NSScreen.screens
+        let screen = DisplayGeometry.frameIndex(containing: mouse, frames: screens.map(\.frame))
+            .map { screens[$0] } ?? NSScreen.main
         Task {
             do {
-                let result = try await captureEngine.perform(FullscreenCapture())
+                let result = try await captureEngine.perform(
+                    FullscreenCapture(displayID: screen?.displayID)
+                )
                 deliver(result)
             } catch {
                 log.error("fullscreen capture failed: \(error)")
+            }
+        }
+    }
+
+    /// Window capture: pick mode with hover highlight; the picked window
+    /// is captured through a desktop-independent filter (clean edges, no
+    /// overlay chrome, shadow per setting).
+    func captureWindow() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard windowPick == nil, areaSelection == nil else { return }
+        let controller = WindowPickController()
+        windowPick = controller
+
+        Task {
+            do {
+                let windows = try await WindowEnumerator.pickableWindows(
+                    excludingProcessID: ProcessInfo.processInfo.processIdentifier
+                )
+                controller.begin(windows: windows) { [weak self] outcome in
+                    guard let self else { return }
+                    guard case .picked(let window) = outcome else {
+                        self.windowPick = nil
+                        return
+                    }
+                    Task {
+                        defer {
+                            controller.teardown()
+                            self.windowPick = nil
+                        }
+                        do {
+                            let result = try await self.captureEngine.perform(WindowCapture(
+                                windowID: window.id,
+                                includeShadow: self.settings.windowCaptureIncludesShadow
+                            ))
+                            self.deliver(result)
+                        } catch {
+                            self.log.error("window capture failed: \(error)")
+                        }
+                    }
+                }
+            } catch {
+                windowPick = nil
+                log.error("window enumeration failed: \(error)")
             }
         }
     }

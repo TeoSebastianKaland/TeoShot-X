@@ -35,6 +35,8 @@ struct CaptureSettingsTab: View {
                     Text("Native (2x)").tag(RetinaScaling.native)
                     Text("Downscaled (1x)").tag(RetinaScaling.downscaled1x)
                 }
+
+                Toggle("Window captures include shadow", isOn: $settings.windowCaptureIncludesShadow)
             }
         }
         .formStyle(.grouped)

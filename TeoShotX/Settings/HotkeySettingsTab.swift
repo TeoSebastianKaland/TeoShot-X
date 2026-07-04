@@ -7,22 +7,28 @@ struct HotkeySettingsTab: View {
     var body: some View {
         Form {
             Section("Capture") {
-                LabeledContent("Capture Area") {
-                    HotkeyRecorderView(
-                        combo: hotkeys.bindings[.captureArea],
-                        record: { combo in bind(combo, to: .captureArea) },
-                        clear: { hotkeys.unbind(.captureArea) }
-                    )
-                }
+                recorderRow("Capture Area", action: .captureArea)
+                recorderRow("Capture Window", action: .captureWindow)
+                recorderRow("Capture Fullscreen", action: .captureFullscreen)
             }
 
             Section {
-                Text("Shortcuts for window capture, fullscreen, and recording arrive with those features.")
+                Text("Recording shortcuts arrive with the recording feature.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func recorderRow(_ label: String, action: HotkeyActionID) -> some View {
+        LabeledContent(label) {
+            HotkeyRecorderView(
+                combo: hotkeys.bindings[action],
+                record: { combo in bind(combo, to: action) },
+                clear: { hotkeys.unbind(action) }
+            )
+        }
     }
 
     /// Returns a user-facing error, or nil on success.
