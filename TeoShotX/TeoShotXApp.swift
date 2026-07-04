@@ -25,7 +25,8 @@ struct TeoShotXApp: App {
                 showOnboarding: { appDelegate.showOnboarding() },
                 captureArea: { appDelegate.captureArea() },
                 captureWindow: { appDelegate.captureWindow() },
-                captureFullscreen: { appDelegate.captureFullscreen() }
+                captureFullscreen: { appDelegate.captureFullscreen() },
+                openProject: { appDelegate.openProject() }
             )
         } label: {
             MenuBarIcon(state: appDelegate.menuBarState)

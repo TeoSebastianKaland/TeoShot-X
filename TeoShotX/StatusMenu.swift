@@ -10,6 +10,7 @@ struct StatusMenu: View {
     var captureArea: () -> Void
     var captureWindow: () -> Void
     var captureFullscreen: () -> Void
+    var openProject: () -> Void
 
     @Environment(\.openSettings) private var openSettings
 
@@ -44,6 +45,12 @@ struct StatusMenu: View {
         .disabled(!permissions.screenRecordingGranted)
         Button("Record Screen", systemImage: "record.circle") {}
             .disabled(!recordingImplemented || !permissions.screenRecordingGranted)
+
+        Divider()
+
+        Button("Open Project…", systemImage: "archivebox") {
+            openProject()
+        }
 
         if !permissions.screenRecordingGranted {
             Divider()

@@ -8,6 +8,7 @@ struct EditorView: View {
     var ui: EditorUIState
     var onSave: () -> Void
     var onCopy: () -> Void
+    var onSaveProject: () -> Void
 
     private static let palette: [AnnotationColor] = [
         .annotationRed,
@@ -46,10 +47,7 @@ struct EditorView: View {
             toolGroup([
                 (.blur, "drop.halffull", "Blur"),
                 (.pixelate, "squareshape.split.3x3", "Pixelate"),
-            ])
-
-            disabledToolGroup([
-                ("crop", "Crop — Slice 6"),
+                (.crop, "crop", "Crop"),
             ])
 
             Divider().frame(height: 20)
@@ -84,6 +82,13 @@ struct EditorView: View {
             .buttonStyle(.borderless)
 
             Divider().frame(height: 20)
+
+            Button { onSaveProject() } label: {
+                Image(systemName: "archivebox")
+            }
+            .buttonStyle(.bordered)
+            .help("Save Project… (re-editable .teoshot)")
+            .accessibilityLabel("Save Project")
 
             Button("Copy", systemImage: "doc.on.doc") { onCopy() }
                 .buttonStyle(.bordered)
@@ -188,6 +193,16 @@ struct EditorView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Text size")
+            }
+
+            if ui.tool == .crop {
+                Button("Remove Crop") {
+                    session.perform { $0.setCrop(nil) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.document.cropRect == nil)
+                .help("Restore the full capture")
             }
         }
     }

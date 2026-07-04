@@ -19,12 +19,16 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "editor")
 
-    init(result: CaptureResult, settings: SettingsStore) {
-        self.session = EditorSession(result: result)
+    convenience init(result: CaptureResult, settings: SettingsStore) {
+        self.init(session: EditorSession(result: result), settings: settings)
+    }
+
+    init(session: EditorSession, settings: SettingsStore) {
+        self.session = session
         self.settings = settings
 
         let fileName = FilenameTemplateRenderer.render(
-            settings.fileNamingTemplate, date: result.capturedAt
+            settings.fileNamingTemplate, date: session.capturedAt
         )
         window = NSWindow(
             contentRect: .zero,
@@ -42,13 +46,14 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             session: session,
             ui: uiState,
             onSave: { [weak self] in self?.saveAndClose() },
-            onCopy: { [weak self] in self?.copyFlattened() }
+            onCopy: { [weak self] in self?.copyFlattened() },
+            onSaveProject: { [weak self] in self?.saveProject() }
         )
         // First-mouse so drawing works immediately even when the window
         // isn't key (macOS 26 cooperative activation can leave it that way).
         window.contentView = FirstMouseHostingView(rootView: view)
         window.delegate = self
-        sizeToCapture(result)
+        sizeToContent(pointSize: session.document.pointSize)
         window.center()
         installKeyMonitor()
     }
@@ -85,6 +90,22 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     private func copyFlattened() {
         guard let flattened = session.flattened() else { return }
         CapturePasteboard.write(flattened)
+    }
+
+    private func saveProject() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [ProjectFile.contentType]
+        panel.directoryURL = settings.saveLocation
+        panel.nameFieldStringValue = window.title + "." + ProjectFile.fileExtension
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            do {
+                try self.session.saveProject(to: url)
+                self.log.info("project saved: \(url.path)")
+            } catch {
+                self.log.error("project save failed: \(error)")
+            }
+        }
     }
 
     // MARK: Keyboard
@@ -136,7 +157,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Window lifecycle
 
-    private func sizeToCapture(_ result: CaptureResult) {
+    private func sizeToContent(pointSize: CGSize) {
         let toolbarHeight: CGFloat = 56
         let visible = window.screen?.visibleFrame
             ?? NSScreen.main?.visibleFrame
@@ -144,12 +165,12 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         let maxContent = CGSize(width: visible.width * 0.85, height: visible.height * 0.85)
         let fit = min(
             1,
-            maxContent.width / result.pointSize.width,
-            (maxContent.height - toolbarHeight) / result.pointSize.height
+            maxContent.width / pointSize.width,
+            (maxContent.height - toolbarHeight) / pointSize.height
         )
         window.setContentSize(NSSize(
-            width: max(result.pointSize.width * fit, window.minSize.width),
-            height: max(result.pointSize.height * fit + toolbarHeight, window.minSize.height)
+            width: max(pointSize.width * fit, window.minSize.width),
+            height: max(pointSize.height * fit + toolbarHeight, window.minSize.height)
         ))
     }
 

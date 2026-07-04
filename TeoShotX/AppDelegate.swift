@@ -45,7 +45,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openEditor(for result: CaptureResult) {
-        let editor = EditorWindowController(result: result, settings: settings)
+        register(EditorWindowController(result: result, settings: settings))
+    }
+
+    /// Reopen a .teoshot project for further editing.
+    func openProject() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [ProjectFile.contentType]
+        panel.directoryURL = settings.saveLocation
+        panel.canChooseDirectories = false
+        NSApp.activate()
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.openProject(at: url)
+        }
+    }
+
+    func openProject(at url: URL) {
+        do {
+            let session = EditorSession(project: try ProjectFile.load(from: url))
+            register(EditorWindowController(session: session, settings: settings))
+        } catch {
+            log.error("project open failed: \(error)")
+        }
+    }
+
+    /// Finder / `open` hand-off of .teoshot bundles.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.pathExtension == ProjectFile.fileExtension {
+            openProject(at: url)
+        }
+    }
+
+    private func register(_ editor: EditorWindowController) {
         editor.onClose = { [weak self] id in self?.editors[id] = nil }
         editors[editor.id] = editor
         editor.show()

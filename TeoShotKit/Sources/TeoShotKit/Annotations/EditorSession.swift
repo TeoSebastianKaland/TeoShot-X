@@ -20,6 +20,23 @@ public final class EditorSession {
         sourceKind = result.kind
     }
 
+    /// A session over a reopened project — full history starts fresh but
+    /// every annotation and the crop are live and editable.
+    public init(project: ProjectFile.LoadedProject) {
+        history = DocumentHistory(document: project.document)
+        capturedAt = project.capturedAt
+        sourceKind = project.kind
+    }
+
+    public func saveProject(to url: URL) throws {
+        try ProjectFile.write(
+            document: history.document,
+            capturedAt: capturedAt,
+            kind: sourceKind,
+            to: url
+        )
+    }
+
     public var document: AnnotationDocument { history.document }
     public var canUndo: Bool { history.canUndo }
     public var canRedo: Bool { history.canRedo }

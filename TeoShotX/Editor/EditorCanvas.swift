@@ -13,14 +13,38 @@ struct EditorCanvas: View {
     @State private var draft: Annotation?
     @State private var dragMode: DragMode = .idle
     @State private var textDraft: TextDraft?
+    @State private var cropDraft: CGRect?
     @FocusState private var textFieldFocused: Bool
 
     private enum DragMode {
         case idle
         case draw
+        case crop(from: CGPoint)
         case move(original: Annotation, from: CGPoint)
         case resize(original: Annotation, handle: ResizeHandle)
         case endpoint(original: Annotation, which: LineEndpoint)
+    }
+
+    /// View ↔ document mapping. When cropped, the canvas shows the crop
+    /// region, so view coordinates are offset into document space.
+    private struct Mapping {
+        let visible: CGRect
+        let zoom: CGFloat
+
+        func toDoc(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: visible.minX + p.x / zoom, y: visible.minY + p.y / zoom)
+        }
+
+        func fromDoc(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: (p.x - visible.minX) * zoom, y: (p.y - visible.minY) * zoom)
+        }
+
+        func fromDoc(_ r: CGRect) -> CGRect {
+            CGRect(
+                x: (r.minX - visible.minX) * zoom, y: (r.minY - visible.minY) * zoom,
+                width: r.width * zoom, height: r.height * zoom
+            )
+        }
     }
 
     private struct TextDraft {
@@ -64,32 +88,53 @@ struct EditorCanvas: View {
 
     @ViewBuilder
     private func interactionLayer(viewSize: CGSize, document: AnnotationDocument) -> some View {
-        let zoom = viewSize.width / max(document.pointSize.width, 1)
+        let visible = document.cropRect ?? CGRect(origin: .zero, size: document.pointSize)
+        let mapping = Mapping(
+            visible: visible, zoom: viewSize.width / max(visible.width, 1)
+        )
         ZStack(alignment: .topLeading) {
             // The document pixels come from the rendered image below this
             // overlay; Color.clear keeps the gesture layer full-size now
             // that no Canvas child stretches the ZStack.
             Color.clear
 
-            selectionChrome(document: document, zoom: zoom)
+            if let cropDraft {
+                cropPreview(cropDraft, mapping: mapping, viewSize: viewSize)
+            }
+
+            selectionChrome(document: document, mapping: mapping)
 
             if textDraft != nil {
-                textEditor(zoom: zoom)
+                textEditor(mapping: mapping)
             }
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { location in
-            beginEditingText(at: toDoc(location, zoom), in: document)
+            beginEditingText(at: mapping.toDoc(location), in: document)
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in
-                    handleDragChanged(value, zoom: zoom, document: document)
+                    handleDragChanged(value, mapping: mapping, document: document)
                 }
                 .onEnded { value in
-                    handleDragEnded(value, zoom: zoom, document: document)
+                    handleDragEnded(value, mapping: mapping, document: document)
                 }
         )
+    }
+
+    /// Dim outside the pending crop; the region itself stays clear.
+    @ViewBuilder
+    private func cropPreview(_ crop: CGRect, mapping: Mapping, viewSize: CGSize) -> some View {
+        let viewRect = mapping.fromDoc(crop)
+        DimShape(cutout: viewRect)
+            .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+            .allowsHitTesting(false)
+        Rectangle()
+            .stroke(Color.white.opacity(0.95), lineWidth: 1.5)
+            .frame(width: max(viewRect.width, 1), height: max(viewRect.height, 1))
+            .position(x: viewRect.midX, y: viewRect.midY)
+            .allowsHitTesting(false)
     }
 
     /// Committed layers with the live draft substituted (or appended), and
@@ -111,17 +156,19 @@ struct EditorCanvas: View {
 
     // MARK: Drag state machine
 
-    private func handleDragChanged(_ value: DragGesture.Value, zoom: CGFloat, document: AnnotationDocument) {
-        let start = toDoc(value.startLocation, zoom)
-        let current = toDoc(value.location, zoom)
+    private func handleDragChanged(_ value: DragGesture.Value, mapping: Mapping, document: AnnotationDocument) {
+        let start = mapping.toDoc(value.startLocation)
+        let current = mapping.toDoc(value.location)
 
         if case .idle = dragMode {
             commitTextDraft()
             switch ui.tool {
             case .select:
-                beginSelectDrag(at: start, zoom: zoom, document: document)
+                beginSelectDrag(at: start, zoom: mapping.zoom, document: document)
             case .text, .counter:
                 return // these place on click (drag end), not drag
+            case .crop:
+                dragMode = .crop(from: start)
             default:
                 draft = newAnnotation(from: start, to: start)
                 dragMode = .draw
@@ -131,6 +178,11 @@ struct EditorCanvas: View {
         switch dragMode {
         case .idle:
             break
+        case .crop(let from):
+            cropDraft = DisplayGeometry.clamped(
+                DisplayGeometry.normalizedRect(from: from, to: current),
+                to: mapping.visible
+            )
         case .draw:
             let straight = NSEvent.modifierFlags.contains(.shift)
             if case .freehand(var f)? = draft {
@@ -158,16 +210,22 @@ struct EditorCanvas: View {
         }
     }
 
-    private func handleDragEnded(_ value: DragGesture.Value, zoom: CGFloat, document: AnnotationDocument) {
+    private func handleDragEnded(_ value: DragGesture.Value, mapping: Mapping, document: AnnotationDocument) {
         defer {
             dragMode = .idle
             draft = nil
+            cropDraft = nil
         }
-        let start = toDoc(value.startLocation, zoom)
-        let end = toDoc(value.location, zoom)
+        let start = mapping.toDoc(value.startLocation)
+        let end = mapping.toDoc(value.location)
         let moved = hypot(end.x - start.x, end.y - start.y) >= 3
 
         switch dragMode {
+        case .crop:
+            if let cropDraft, cropDraft.width >= 10, cropDraft.height >= 10 {
+                session.perform { $0.setCrop(cropDraft) }
+                ui.tool = .select
+            }
         case .draw:
             guard let draft else { return }
             switch draft {
@@ -259,7 +317,7 @@ struct EditorCanvas: View {
             .blur(BlurAnnotation(rect: rect(start, end)))
         case .pixelate:
             .pixelate(PixelateAnnotation(rect: rect(start, end)))
-        case .select, .text, .counter:
+        case .select, .text, .counter, .crop:
             nil
         }
     }
@@ -330,9 +388,11 @@ struct EditorCanvas: View {
     }
 
     @ViewBuilder
-    private func textEditor(zoom: CGFloat) -> some View {
+    private func textEditor(mapping: Mapping) -> some View {
         if let current = textDraft {
+            let zoom = mapping.zoom
             let bounds = AnnotationRenderer.bounds(of: current.annotation)
+            let viewOrigin = mapping.fromDoc(current.annotation.origin)
             let fieldWidth = max(bounds.width * zoom + 40, 120)
             TextField("Text", text: Binding(
                 get: { textDraft?.annotation.text ?? "" },
@@ -349,8 +409,8 @@ struct EditorCanvas: View {
                     .background(Color.black.opacity(0.15))
             )
             .position(
-                x: current.annotation.origin.x * zoom + fieldWidth / 2,
-                y: current.annotation.origin.y * zoom + (bounds.height * zoom) / 2
+                x: viewOrigin.x + fieldWidth / 2,
+                y: viewOrigin.y + (bounds.height * zoom) / 2
             )
             .focused($textFieldFocused)
             .onSubmit { commitTextDraft() }
@@ -361,11 +421,11 @@ struct EditorCanvas: View {
     // MARK: Selection chrome
 
     @ViewBuilder
-    private func selectionChrome(document: AnnotationDocument, zoom: CGFloat) -> some View {
+    private func selectionChrome(document: AnnotationDocument, mapping: Mapping) -> some View {
         if textDraft == nil,
            let selectedID = ui.selectedID,
            let selected = draft?.id == ui.selectedID ? draft : document.annotation(id: selectedID) {
-            let bbox = scaled(AnnotationGeometry.boundingRect(of: selected), zoom)
+            let bbox = mapping.fromDoc(AnnotationGeometry.boundingRect(of: selected))
 
             Rectangle()
                 .stroke(Color.accentColor.opacity(0.9), lineWidth: 1.5)
@@ -374,11 +434,11 @@ struct EditorCanvas: View {
                 .allowsHitTesting(false)
 
             if let (start, end) = AnnotationGeometry.endpoints(of: selected) {
-                handleDot(at: scaled(start, zoom), round: true)
-                handleDot(at: scaled(end, zoom), round: true)
+                handleDot(at: mapping.fromDoc(start), round: true)
+                handleDot(at: mapping.fromDoc(end), round: true)
             } else if let frame = AnnotationGeometry.resizableFrame(of: selected) {
                 ForEach(ResizeHandle.allCases, id: \.rawValue) { handle in
-                    handleDot(at: scaled(handle.position(in: frame), zoom), round: false)
+                    handleDot(at: mapping.fromDoc(handle.position(in: frame)), round: false)
                 }
             }
         }
@@ -398,23 +458,6 @@ struct EditorCanvas: View {
         .shadow(color: .black.opacity(0.3), radius: 1.5)
         .position(point)
         .allowsHitTesting(false)
-    }
-
-    // MARK: Coordinate mapping
-
-    private func toDoc(_ point: CGPoint, _ zoom: CGFloat) -> CGPoint {
-        CGPoint(x: point.x / zoom, y: point.y / zoom)
-    }
-
-    private func scaled(_ point: CGPoint, _ zoom: CGFloat) -> CGPoint {
-        CGPoint(x: point.x * zoom, y: point.y * zoom)
-    }
-
-    private func scaled(_ rect: CGRect, _ zoom: CGFloat) -> CGRect {
-        CGRect(
-            x: rect.minX * zoom, y: rect.minY * zoom,
-            width: rect.width * zoom, height: rect.height * zoom
-        )
     }
 
     private func color(_ c: AnnotationColor) -> Color {
