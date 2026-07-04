@@ -41,13 +41,14 @@ final class QuickAccessOverlayController {
     private func present(_ item: QuickAccessItem) {
         hidePanelTask?.cancel()
         hidePanelTask = nil
-        // A card leaving unrouted is a dismissal: falling off the stack
-        // must clean up the same way (recordings hold a temp file).
-        let overflow = max(0, items.count + 1 - Self.maxStack)
-        for old in items.prefix(overflow) {
-            deleteTempFile(of: old)
+        // Overflow evicts retakeable screenshots only; video cards stay
+        // until the user routes them (their temp file is real work).
+        let evictable = items.map { $0.recordingResult == nil }
+        for index in QuickAccessEviction.indicesToEvict(
+            evictable: evictable, cap: Self.maxStack
+        ).reversed() {
+            items.remove(at: index)
         }
-        items.removeFirst(overflow)
         items.append(item)
         layoutPanel()
         panel?.orderFrontRegardless()
