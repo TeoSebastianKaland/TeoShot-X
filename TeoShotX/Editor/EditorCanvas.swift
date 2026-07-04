@@ -120,8 +120,8 @@ struct EditorCanvas: View {
             switch ui.tool {
             case .select:
                 beginSelectDrag(at: start, zoom: zoom, document: document)
-            case .text:
-                return // text places on click (drag end)
+            case .text, .counter:
+                return // these place on click (drag end), not drag
             default:
                 draft = newAnnotation(from: start, to: start)
                 dragMode = .draw
@@ -132,9 +132,13 @@ struct EditorCanvas: View {
         case .idle:
             break
         case .draw:
+            let straight = NSEvent.modifierFlags.contains(.shift)
             if case .freehand(var f)? = draft {
-                f.points.append(current)
+                f.points = straight ? [start, current] : f.points + [current]
                 draft = .freehand(f)
+            } else if case .highlighter(var h)? = draft {
+                h.points = straight ? [start, current] : h.points + [current]
+                draft = .highlighter(h)
             } else if let existing = draft {
                 draft = shaped(existing, from: start, to: current)
             }
@@ -166,10 +170,11 @@ struct EditorCanvas: View {
         switch dragMode {
         case .draw:
             guard let draft else { return }
-            if case .freehand = draft {
-                // any stroke counts
-            } else if !moved {
-                return // stray click with a shape tool
+            switch draft {
+            case .freehand, .highlighter:
+                break // any stroke counts
+            default:
+                if !moved { return } // stray click with a shape tool
             }
             session.perform { $0.add(draft) }
             ui.selectedID = draft.id
@@ -181,6 +186,10 @@ struct EditorCanvas: View {
         case .idle:
             if ui.tool == .text {
                 placeNewText(at: end)
+            } else if ui.tool == .counter, !moved {
+                var placed: CounterAnnotation?
+                session.perform { placed = $0.addCounter(at: end, color: ui.color) }
+                ui.selectedID = placed?.id
             } else if ui.tool == .select, !moved {
                 // Click on empty space: beginSelectDrag already deselected.
             }
@@ -242,11 +251,15 @@ struct EditorCanvas: View {
             ))
         case .freehand:
             .freehand(FreehandAnnotation(points: [start], color: ui.color, lineWidth: ui.strokeWidth))
+        case .highlighter:
+            // Marker look needs its own defaults: wide stroke, multiply
+            // yellow. Recolor via selection if wanted.
+            .highlighter(HighlighterAnnotation(points: [start]))
         case .blur:
             .blur(BlurAnnotation(rect: rect(start, end)))
         case .pixelate:
             .pixelate(PixelateAnnotation(rect: rect(start, end)))
-        case .select, .text:
+        case .select, .text, .counter:
             nil
         }
     }

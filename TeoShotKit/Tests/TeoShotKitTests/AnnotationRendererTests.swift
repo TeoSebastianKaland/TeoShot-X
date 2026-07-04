@@ -100,6 +100,36 @@ struct AnnotationRendererTests {
         #expect(isWhite(rgba(of: rendered, x: 50, y: 30 - Int(counter.diameter / 2) - 4)))
     }
 
+    @Test func highlighterMultipliesInsteadOfPainting() throws {
+        // Black "text" stripe on white. A marker must tint the white and
+        // KEEP the black legible; opaque paint would bury both in yellow.
+        let base: CGImage = {
+            let context = CGContext(
+                data: nil, width: 100, height: 40,
+                bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 40))
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 18, width: 100, height: 4)) // rows 18-21 from bottom
+            return context.makeImage()!
+        }()
+        var document = AnnotationDocument(original: base, scale: 1)
+        document.add(.highlighter(HighlighterAnnotation(
+            points: [CGPoint(x: 10, y: 20), CGPoint(x: 90, y: 20)], lineWidth: 18
+        )))
+        let rendered = try #require(AnnotationRenderer.render(document))
+
+        // White under the stroke → yellow tint (red+green high, blue low).
+        let tinted = rgba(of: rendered, x: 50, y: 12)
+        #expect(tinted[0] > 200 && tinted[1] > 170 && tinted[2] < 120)
+        // Black "text" under the stroke stays dark — still readable.
+        let ink = rgba(of: rendered, x: 50, y: 20)
+        #expect(ink[0] < 90 && ink[1] < 90 && ink[2] < 90)
+    }
+
     @Test func originalBitmapIsByteIdenticalAfterAnyOperationSequence() throws {
         let original = whiteImage(width: 100, height: 60)
         let bytesBefore = try #require(original.dataProvider?.data as Data?)

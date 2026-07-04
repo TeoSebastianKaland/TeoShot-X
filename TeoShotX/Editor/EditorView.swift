@@ -38,7 +38,9 @@ struct EditorView: View {
                 (.rectangle, "rectangle", "Rectangle"),
                 (.ellipse, "circle", "Ellipse"),
                 (.freehand, "scribble.variable", "Freehand"),
+                (.highlighter, "highlighter", "Highlighter"),
                 (.text, "textformat", "Text"),
+                (.counter, "1.circle", "Counter"),
             ])
 
             toolGroup([
@@ -47,8 +49,6 @@ struct EditorView: View {
             ])
 
             disabledToolGroup([
-                ("highlighter", "Highlighter — Slice 5"),
-                ("1.circle", "Counter — Slice 5"),
                 ("crop", "Crop — Slice 6"),
             ])
 
@@ -59,6 +59,17 @@ struct EditorView: View {
             Spacer()
 
             HStack(spacing: 4) {
+                Button {
+                    if let selectedID = ui.selectedID {
+                        session.perform { $0.remove(id: selectedID) }
+                        ui.selectedID = nil
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(ui.selectedID == nil)
+                .help("Delete selection (⌫)")
+
                 Button { session.undo() } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
