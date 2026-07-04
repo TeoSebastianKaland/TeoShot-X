@@ -11,26 +11,32 @@ public enum RecordingTarget: Equatable, Sendable {
     case region(displayID: CGDirectDisplayID, rect: CGRect)
 }
 
-/// The production FrameSource: an SCStream delivering screen frames.
-/// All ScreenCaptureKit contact for recording lives here.
-/// @unchecked: handler is set before start() and frozen after; stream is
+/// The production FrameSource: an SCStream delivering screen frames and,
+/// when asked, system (application) audio on the same stream clock. All
+/// ScreenCaptureKit contact for recording lives here.
+/// @unchecked: handlers are set before start() and frozen after; stream is
 /// only touched from start()/stop().
 public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @unchecked Sendable {
     public var handler: (@Sendable (CMSampleBuffer) -> Void)?
+    public var systemAudioHandler: (@Sendable (CMSampleBuffer) -> Void)?
 
     private let target: RecordingTarget
     private let framesPerSecond: Int
+    private let capturesSystemAudio: Bool
     private let excludedWindowIDs: [CGWindowID]
     private var stream: SCStream?
     private let outputQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.frames")
+    private let audioQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.audio")
 
     public init(
         target: RecordingTarget,
         framesPerSecond: Int = 30,
+        capturesSystemAudio: Bool = false,
         excludedWindowIDs: [CGWindowID] = []
     ) {
         self.target = target
         self.framesPerSecond = framesPerSecond
+        self.capturesSystemAudio = capturesSystemAudio
         self.excludedWindowIDs = excludedWindowIDs
     }
 
@@ -42,6 +48,9 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(framesPerSecond))
         configuration.showsCursor = true
         configuration.queueDepth = 6
+        if capturesSystemAudio {
+            configuration.capturesAudio = true
+        }
 
         let filter: SCContentFilter
         switch target {
@@ -72,6 +81,9 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
 
         let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: outputQueue)
+        if capturesSystemAudio {
+            try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
+        }
         try await stream.startCapture()
         self.stream = stream
     }
@@ -87,12 +99,19 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
         didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
         of type: SCStreamOutputType
     ) {
-        guard type == .screen,
-              sampleBuffer.isValid,
-              CMSampleBufferGetImageBuffer(sampleBuffer) != nil,
-              isCompleteFrame(sampleBuffer)
-        else { return }
-        handler?(sampleBuffer)
+        switch type {
+        case .audio:
+            guard sampleBuffer.isValid else { return }
+            systemAudioHandler?(sampleBuffer)
+        case .screen:
+            guard sampleBuffer.isValid,
+                  CMSampleBufferGetImageBuffer(sampleBuffer) != nil,
+                  isCompleteFrame(sampleBuffer)
+            else { return }
+            handler?(sampleBuffer)
+        default:
+            return
+        }
     }
 
     /// SCK emits idle/blank status frames; only complete ones carry pixels.

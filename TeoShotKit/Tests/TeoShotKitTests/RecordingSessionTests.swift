@@ -72,6 +72,7 @@ struct SampleRetimerTests {
 
 final class FakeFrameSource: FrameSource, @unchecked Sendable {
     var handler: (@Sendable (CMSampleBuffer) -> Void)?
+    var systemAudioHandler: (@Sendable (CMSampleBuffer) -> Void)?
     var startError: Error?
     private(set) var started = false
     private(set) var stopped = false
@@ -88,6 +89,130 @@ final class FakeFrameSource: FrameSource, @unchecked Sendable {
     func push(_ buffer: CMSampleBuffer) {
         handler?(buffer)
     }
+
+    func pushSystemAudio(_ buffer: CMSampleBuffer) {
+        systemAudioHandler?(buffer)
+    }
+}
+
+final class FakeMicSource: MicrophoneSource, @unchecked Sendable {
+    var handler: (@Sendable (CMSampleBuffer) -> Void)?
+    var startError: Error?
+    private(set) var started = false
+    private(set) var stopped = false
+
+    func start() async throws {
+        if let startError { throw startError }
+        started = true
+    }
+
+    func stop() async { stopped = true }
+
+    func push(_ buffer: CMSampleBuffer) {
+        handler?(buffer)
+    }
+}
+
+/// A non-silent LPCM audio buffer: a 440 Hz tone so a decoded RMS check can
+/// tell a real track from an empty one. `startSampleIndex` keeps the tone
+/// phase-continuous across buffers.
+func makeAudioFrame(
+    at seconds: Double,
+    sampleRate: Double = 44_100,
+    channels: UInt32 = 2,
+    frames: Int = 1024,
+    startSampleIndex: Int = 0
+) -> CMSampleBuffer {
+    var asbd = AudioStreamBasicDescription(
+        mSampleRate: sampleRate,
+        mFormatID: kAudioFormatLinearPCM,
+        mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+        mBytesPerPacket: 2 * channels,
+        mFramesPerPacket: 1,
+        mBytesPerFrame: 2 * channels,
+        mChannelsPerFrame: channels,
+        mBitsPerChannel: 16,
+        mReserved: 0
+    )
+    var format: CMFormatDescription?
+    CMAudioFormatDescriptionCreate(
+        allocator: kCFAllocatorDefault, asbd: &asbd,
+        layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
+        extensions: nil, formatDescriptionOut: &format
+    )
+
+    let bytesPerFrame = Int(2 * channels)
+    var samples = [Int16](repeating: 0, count: frames * Int(channels))
+    for f in 0..<frames {
+        let t = Double(startSampleIndex + f) / sampleRate
+        let value = Int16(sin(2 * .pi * 440 * t) * 8000)
+        for c in 0..<Int(channels) { samples[f * Int(channels) + c] = value }
+    }
+
+    let byteCount = frames * bytesPerFrame
+    var blockBuffer: CMBlockBuffer?
+    CMBlockBufferCreateWithMemoryBlock(
+        allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount,
+        blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+        offsetToData: 0, dataLength: byteCount, flags: 0, blockBufferOut: &blockBuffer
+    )
+    CMBlockBufferAssureBlockMemory(blockBuffer!)
+    samples.withUnsafeBytes { raw in
+        _ = CMBlockBufferReplaceDataBytes(
+            with: raw.baseAddress!, blockBuffer: blockBuffer!,
+            offsetIntoDestination: 0, dataLength: byteCount
+        )
+    }
+
+    var timing = CMSampleTimingInfo(
+        duration: CMTime(value: 1, timescale: CMTimeScale(sampleRate)),
+        presentationTimeStamp: CMTime(seconds: seconds, preferredTimescale: CMTimeScale(sampleRate)),
+        decodeTimeStamp: .invalid
+    )
+    var sampleSize = bytesPerFrame
+    var sampleBuffer: CMSampleBuffer?
+    CMSampleBufferCreateReady(
+        allocator: kCFAllocatorDefault, dataBuffer: blockBuffer,
+        formatDescription: format, sampleCount: frames,
+        sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+        sampleSizeEntryCount: 1, sampleSizeArray: &sampleSize,
+        sampleBufferOut: &sampleBuffer
+    )
+    return sampleBuffer!
+}
+
+/// Peak absolute sample of a movie's first audio track, decoded to Float.
+/// > 0 means the track carries signal, not silence.
+func audioPeak(url: URL, trackIndex: Int = 0) async throws -> Float {
+    let asset = AVURLAsset(url: url)
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    guard trackIndex < tracks.count else { return 0 }
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+        track: tracks[trackIndex],
+        outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+    )
+    reader.add(output)
+    reader.startReading()
+    var peak: Float = 0
+    while let buffer = output.copyNextSampleBuffer() {
+        guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+        var length = 0
+        var pointer: UnsafeMutablePointer<Int8>?
+        CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil,
+                                    totalLengthOut: &length, dataPointerOut: &pointer)
+        if let pointer {
+            pointer.withMemoryRebound(to: Float.self, capacity: length / 4) { floats in
+                for i in 0..<(length / 4) { peak = max(peak, abs(floats[i])) }
+            }
+        }
+    }
+    return peak
 }
 
 /// A deterministic "busy" frame: per-frame varying stripes so the encoder
@@ -268,6 +393,133 @@ struct RecordingSessionTests {
 
         #expect(abs(displayed - result.duration) < 1.0 / 30,
                 "menu timer and file must share one timeline")
+    }
+
+    @Test func systemAudioAddsANonSilentTrack() async throws {
+        let source = FakeFrameSource()
+        let session = RecordingSession(source: source, includesSystemAudio: true)
+        try await session.start()
+
+        var audioIndex = 0
+        for i in 0..<30 {
+            source.push(makeVideoFrame(index: i, at: Double(i) / 30))
+            if i % 3 == 0 {
+                source.pushSystemAudio(makeAudioFrame(
+                    at: Double(i) / 30, frames: 4410, startSampleIndex: audioIndex
+                ))
+                audioIndex += 4410
+            }
+        }
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        let asset = AVURLAsset(url: result.url)
+        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
+        #expect(try await audioPeak(url: result.url) > 0.01,
+                "system audio track must carry signal, not silence")
+    }
+
+    @Test func micAddsASecondAudioTrack() async throws {
+        let source = FakeFrameSource()
+        let mic = FakeMicSource()
+        let session = RecordingSession(source: source, includesSystemAudio: true, micSource: mic)
+        try await session.start()
+        #expect(mic.started)
+
+        var sysIndex = 0
+        var micIndex = 0
+        for i in 0..<30 {
+            source.push(makeVideoFrame(index: i, at: Double(i) / 30))
+            if i % 3 == 0 {
+                source.pushSystemAudio(makeAudioFrame(
+                    at: Double(i) / 30, frames: 4410, startSampleIndex: sysIndex
+                ))
+                sysIndex += 4410
+                mic.push(makeAudioFrame(
+                    at: Double(i) / 30, sampleRate: 48_000, channels: 1,
+                    frames: 4800, startSampleIndex: micIndex
+                ))
+                micIndex += 4800
+            }
+        }
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        let asset = AVURLAsset(url: result.url)
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 2)
+        #expect(try await audioPeak(url: result.url, trackIndex: 0) > 0.01)
+        #expect(try await audioPeak(url: result.url, trackIndex: 1) > 0.01)
+    }
+
+    @Test func audioTrackOmitsThePausedSpan() async throws {
+        let source = FakeFrameSource()
+        let clock = ClockBox()
+        let session = RecordingSession(
+            source: source, includesSystemAudio: true, now: { clock.now }
+        )
+        try await session.start()
+
+        var ai = 0
+        func pushSegment(startingAt base: Double) {
+            for i in 0..<15 {
+                source.push(makeVideoFrame(index: i, at: base + Double(i) / 30))
+                if i % 3 == 0 {
+                    source.pushSystemAudio(makeAudioFrame(
+                        at: base + Double(i) / 30, frames: 4410, startSampleIndex: ai
+                    ))
+                    ai += 4410
+                }
+            }
+        }
+
+        pushSegment(startingAt: 0)
+        clock.now = CMTime(seconds: 0.5, preferredTimescale: 600)
+        try session.pause()
+        // Audio arriving during the pause must be dropped, not stored.
+        source.pushSystemAudio(makeAudioFrame(at: 1.5, frames: 4410, startSampleIndex: ai))
+        ai += 4410
+        clock.now = CMTime(seconds: 2.5, preferredTimescale: 600) // 2s paused
+        try session.resume()
+        pushSegment(startingAt: 2.5)
+
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        #expect(abs(result.duration - 1.0) < 0.05)
+        let asset = AVURLAsset(url: result.url)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        #expect(audio.count == 1)
+        let audioDuration = CMTimeGetSeconds(try await audio[0].load(.timeRange).duration)
+        #expect(audioDuration < 1.5, "the 2s pause must not appear in the audio track")
+        #expect(try await audioPeak(url: result.url) > 0.01)
+    }
+
+    @Test func micThatFailsToStartLeavesNoMicTrack() async throws {
+        let source = FakeFrameSource()
+        let mic = FakeMicSource()
+        mic.startError = MicrophoneError.notAuthorized
+        let session = RecordingSession(source: source, includesSystemAudio: true, micSource: mic)
+
+        // A mic that can't start must not fail the whole recording.
+        try await session.start()
+
+        var audioIndex = 0
+        for i in 0..<30 {
+            source.push(makeVideoFrame(index: i, at: Double(i) / 30))
+            if i % 3 == 0 {
+                source.pushSystemAudio(makeAudioFrame(
+                    at: Double(i) / 30, frames: 4410, startSampleIndex: audioIndex
+                ))
+                audioIndex += 4410
+            }
+        }
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        let asset = AVURLAsset(url: result.url)
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1,
+                "a failed mic must leave only the system-audio track, not an empty one")
     }
 
     @Test func fileGrowsOnDiskDuringTheSession() async throws {

@@ -47,6 +47,20 @@ public final class SettingsStore {
         didSet { defaults.set(windowCaptureIncludesShadow, forKey: Key.windowCaptureShadow) }
     }
 
+    /// Whether recordings capture system (application) audio. Default on:
+    /// a screen recording of something making sound is usually meant to
+    /// keep that sound.
+    public var recordsSystemAudio: Bool {
+        didSet { defaults.set(recordsSystemAudio, forKey: Key.recordsSystemAudio) }
+    }
+
+    /// Whether recordings capture the microphone. Default off: mic pickup
+    /// is opt-in, and enabling it is what triggers the one-time mic TCC
+    /// prompt.
+    public var recordsMicrophone: Bool {
+        didSet { defaults.set(recordsMicrophone, forKey: Key.recordsMicrophone) }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -78,6 +92,10 @@ public final class SettingsStore {
             .flatMap(RetinaScaling.init(rawValue:)) ?? .native
         windowCaptureIncludesShadow =
             defaults.object(forKey: Key.windowCaptureShadow) as? Bool ?? true
+        recordsSystemAudio =
+            defaults.object(forKey: Key.recordsSystemAudio) as? Bool ?? true
+        recordsMicrophone =
+            defaults.object(forKey: Key.recordsMicrophone) as? Bool ?? false
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -97,6 +115,8 @@ public final class SettingsStore {
         static let imageFormat = "settings.imageFormat"
         static let retinaScaling = "settings.retinaScaling"
         static let windowCaptureShadow = "settings.windowCaptureShadow"
+        static let recordsSystemAudio = "settings.recordsSystemAudio"
+        static let recordsMicrophone = "settings.recordsMicrophone"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

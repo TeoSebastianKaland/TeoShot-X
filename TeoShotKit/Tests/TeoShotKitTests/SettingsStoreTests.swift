@@ -20,7 +20,24 @@ struct SettingsStoreTests {
         #expect(store.imageFormat == .png)
         #expect(store.retinaScaling == .native)
         #expect(store.windowCaptureIncludesShadow == true)
+        #expect(store.recordsSystemAudio == true)
+        #expect(store.recordsMicrophone == false)
         #expect(store.launchAtLogin == false)
+    }
+
+    @Test func audioPreferencesRoundTrip() {
+        let suiteName = "SettingsAudioRoundTripTest"
+        let suite = freshSuite(suiteName)
+
+        let first = SettingsStore(defaults: suite)
+        first.recordsSystemAudio = false
+        first.recordsMicrophone = true
+
+        let second = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(second.recordsSystemAudio == false)
+        #expect(second.recordsMicrophone == true)
+
+        suite.removePersistentDomain(forName: suiteName)
     }
 
     @Test func valuesRoundTripThroughUserDefaults() {

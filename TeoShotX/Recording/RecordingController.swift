@@ -33,10 +33,23 @@ final class RecordingController {
         self.menuBar = menuBar
     }
 
-    func start(target: RecordingTarget, excludedWindowIDs: [CGWindowID] = []) async {
+    func start(
+        target: RecordingTarget,
+        excludedWindowIDs: [CGWindowID] = [],
+        systemAudio: Bool = false,
+        microphone: Bool = false
+    ) async {
         guard session == nil else { return }
+        let frameSource = SCStreamFrameSource(
+            target: target,
+            capturesSystemAudio: systemAudio,
+            excludedWindowIDs: excludedWindowIDs
+        )
+        let micSource = microphone ? AVCaptureMicrophoneSource() : nil
         let session = RecordingSession(
-            source: SCStreamFrameSource(target: target, excludedWindowIDs: excludedWindowIDs)
+            source: frameSource,
+            includesSystemAudio: systemAudio,
+            micSource: micSource
         )
         self.session = session
         do {

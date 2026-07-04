@@ -249,9 +249,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.areaSelection = nil
                 guard case .selected(let selection) = outcome else { return }
                 Task {
+                    let audio = await self.resolveAudioOptions()
                     await self.recording.start(
                         target: .region(displayID: selection.displayID, rect: selection.sourceRect),
-                        excludedWindowIDs: selection.excludedWindowIDs
+                        excludedWindowIDs: selection.excludedWindowIDs,
+                        systemAudio: audio.systemAudio,
+                        microphone: audio.microphone
                     )
                 }
             }
@@ -270,7 +273,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screen = DisplayGeometry.frameIndex(containing: mouse, frames: screens.map(\.frame))
             .map { screens[$0] } ?? NSScreen.main
         guard let displayID = screen?.displayID else { return }
-        Task { await recording.start(target: .display(displayID)) }
+        Task {
+            let audio = await resolveAudioOptions()
+            await recording.start(
+                target: .display(displayID),
+                systemAudio: audio.systemAudio,
+                microphone: audio.microphone
+            )
+        }
+    }
+
+    /// Turns the audio settings into the flags a recording starts with.
+    /// The mic is the only one that can prompt: enabling it in Settings is
+    /// intent, but the first recording is where we ask macOS for the grant.
+    /// A denied mic degrades to a silent-mic recording rather than blocking.
+    private func resolveAudioOptions() async -> (systemAudio: Bool, microphone: Bool) {
+        let systemAudio = settings.recordsSystemAudio
+        guard settings.recordsMicrophone else { return (systemAudio, false) }
+        let micGranted = await MicrophonePermission.request()
+        if !micGranted {
+            log.error("microphone enabled but access not granted; recording without mic")
+        }
+        return (systemAudio, micGranted)
     }
 
     /// Single post-capture route: every capture becomes a Quick Access

@@ -38,6 +38,14 @@ struct CaptureSettingsTab: View {
 
                 Toggle("Window captures include shadow", isOn: $settings.windowCaptureIncludesShadow)
             }
+
+            Section("Recording Audio") {
+                Toggle("Capture system audio", isOn: $settings.recordsSystemAudio)
+                Toggle("Capture microphone", isOn: $settings.recordsMicrophone)
+                Text("The microphone asks for permission the first time you record with it enabled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }
