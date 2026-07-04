@@ -46,8 +46,11 @@ private struct QuickAccessCard: View {
         .shadow(color: .black.opacity(0.32), radius: 12, y: 5)
     }
 
+    private var isVideo: Bool { item.recordingResult != nil }
+
     private var thumbnail: some View {
-        ZStack {
+        ZStack(alignment: .bottomTrailing) {
+            Color.black.opacity(0.65)
             Image(nsImage: item.thumbnail)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -58,8 +61,27 @@ private struct QuickAccessCard: View {
                 options: controller.saveOptions,
                 onDraggedOut: { controller.draggedOut(item) }
             )
+            if let duration = item.duration {
+                durationBadge(duration)
+            }
         }
         .frame(width: size.width, height: size.height - barHeight)
+    }
+
+    private func durationBadge(_ duration: TimeInterval) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "video.fill")
+                .font(.system(size: 8, weight: .semibold))
+            Text(RecordingTimeFormat.minutesSeconds(duration))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Color.black.opacity(0.62), in: Capsule())
+        .padding(7)
+        .allowsHitTesting(false)
     }
 
     private var actionBar: some View {
@@ -67,13 +89,14 @@ private struct QuickAccessCard: View {
             barButton("Save", systemImage: "square.and.arrow.down") {
                 controller.save(item)
             }
-            barButton("Copy", systemImage: "doc.on.doc") {
-                controller.copy(item)
+            if !isVideo {
+                barButton("Copy", systemImage: "doc.on.doc") {
+                    controller.copy(item)
+                }
+                barButton("Annotate", systemImage: "pencil.and.outline") {
+                    controller.annotate(item)
+                }
             }
-            barButton("Annotate", systemImage: "pencil.and.outline") {
-                controller.annotate(item)
-            }
-            .help("Annotate")
             Spacer(minLength: 0)
             barButton("Dismiss", systemImage: "xmark") {
                 controller.dismiss(item)

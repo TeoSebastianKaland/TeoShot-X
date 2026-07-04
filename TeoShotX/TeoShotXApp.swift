@@ -22,10 +22,13 @@ struct TeoShotXApp: App {
         MenuBarExtra {
             StatusMenu(
                 permissions: appDelegate.permissions,
+                recording: appDelegate.recording,
                 showOnboarding: { appDelegate.showOnboarding() },
                 captureArea: { appDelegate.captureArea() },
                 captureWindow: { appDelegate.captureWindow() },
                 captureFullscreen: { appDelegate.captureFullscreen() },
+                recordRegion: { appDelegate.beginRegionRecording() },
+                recordFullscreen: { appDelegate.beginFullscreenRecording() },
                 openProject: { appDelegate.openProject() }
             )
         } label: {
@@ -50,7 +53,18 @@ private struct MenuBarIcon: View {
     var state: MenuBarState
 
     var body: some View {
-        Image(systemName: state.isFlashing ? "bolt.fill" : "camera.viewfinder")
-            .accessibilityLabel("TeoShot X")
+        if let recording = state.recording {
+            HStack(spacing: 3) {
+                Image(systemName: recording.isPaused ? "pause.fill" : "stop.fill")
+                Text(RecordingTimeFormat.minutesSeconds(recording.elapsed))
+                    .monospacedDigit()
+            }
+            .accessibilityLabel(recording.isPaused
+                ? "TeoShot X, recording paused"
+                : "TeoShot X, recording")
+        } else {
+            Image(systemName: state.isFlashing ? "bolt.fill" : "camera.viewfinder")
+                .accessibilityLabel("TeoShot X")
+        }
     }
 }

@@ -12,10 +12,8 @@ struct HotkeySettingsTab: View {
                 recorderRow("Capture Fullscreen", action: .captureFullscreen)
             }
 
-            Section {
-                Text("Recording shortcuts arrive with the recording feature.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section("Recording") {
+                recorderRow("Record Screen", action: .recordScreen)
             }
         }
         .formStyle(.grouped)

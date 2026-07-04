@@ -1,17 +1,52 @@
 import AppKit
 import TeoShotKit
 
-/// One capture waiting in the Quick Access Overlay. The capture lives in
-/// memory until the user routes it somewhere (save, copy, drag) or
-/// dismisses it — nothing touches disk before that.
+/// One capture or recording waiting in the Quick Access Overlay. Stills
+/// live in memory until routed somewhere; recordings are already encoded
+/// on disk in the temp directory, so the card holds only the pointer —
+/// save moves the file, dismiss deletes it.
 struct QuickAccessItem: Identifiable, Equatable {
+    enum Payload {
+        case image(CaptureResult)
+        case video(RecordingResult)
+    }
+
     let id = UUID()
-    let result: CaptureResult
+    let payload: Payload
     let thumbnail: NSImage
+    /// Video only: what the duration badge shows.
+    let duration: TimeInterval?
 
     init(result: CaptureResult) {
-        self.result = result
-        self.thumbnail = NSImage(cgImage: result.image, size: result.pointSize)
+        payload = .image(result)
+        thumbnail = NSImage(cgImage: result.image, size: result.pointSize)
+        duration = nil
+    }
+
+    init(recording: RecordingResult, poster: VideoThumbnailer.Poster?) {
+        payload = .video(recording)
+        if let poster {
+            thumbnail = NSImage(
+                cgImage: poster.firstFrame,
+                size: NSSize(width: poster.firstFrame.width, height: poster.firstFrame.height)
+            )
+            duration = poster.duration
+        } else {
+            // Poster failed: an empty thumbnail over the card's dark
+            // backing, with the session's own duration on the badge.
+            thumbnail = NSImage(size: .zero)
+            duration = recording.duration
+        }
+    }
+
+    var imageResult: CaptureResult? {
+        if case .image(let result) = payload { return result }
+        return nil
+    }
+
+    var recordingResult: RecordingResult? {
+        if case .video(let result) = payload { return result }
+        return nil
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }

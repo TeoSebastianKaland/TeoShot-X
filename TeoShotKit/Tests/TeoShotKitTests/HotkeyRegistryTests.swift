@@ -178,6 +178,24 @@ struct HotkeyRegistryTests {
         #expect(second.bindings[.captureArea] == comboA)
     }
 
+    @Test func recordScreenGainsShippedDefaultOnUpgrade() {
+        // An M2-era store: every pre-recording default applied and tracked.
+        let store = InMemoryStore()
+        let m2Defaults = HotkeyCombo.defaultBindings.filter { $0.key != .recordScreen }
+        let m2 = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
+        m2.applyDefaultBindings(m2Defaults)
+
+        // Relaunch on the recording build: the shipped defaults pass runs.
+        let upgraded = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
+        upgraded.applyDefaultBindings()
+
+        #expect(upgraded.bindings[.recordScreen]
+            == HotkeyCombo(keyCode: 22, modifiers: [.option, .shift])) // ⌥⇧6
+        for (action, combo) in m2Defaults {
+            #expect(upgraded.bindings[action] == combo, "existing bindings must be untouched")
+        }
+    }
+
     @Test func userDefaultsStoreRoundTrip() throws {
         let suite = try #require(UserDefaults(suiteName: "HotkeyStoreTests"))
         suite.removePersistentDomain(forName: "HotkeyStoreTests")

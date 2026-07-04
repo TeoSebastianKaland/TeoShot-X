@@ -31,4 +31,14 @@ public struct SampleRetimer: Sendable {
         guard pauseStartedAt == nil else { return nil }
         return CMTimeSubtract(time, pausedTotal)
     }
+
+    /// Where `time` falls on the output timeline, without consuming it:
+    /// frozen at the pause boundary while paused. This is what elapsed
+    /// displays read, so the timer and the file share one timeline.
+    public func outputPosition(for time: CMTime) -> CMTime {
+        if let pauseStartedAt {
+            return CMTimeSubtract(pauseStartedAt, pausedTotal)
+        }
+        return CMTimeSubtract(time, pausedTotal)
+    }
 }

@@ -1,21 +1,21 @@
 import SwiftUI
 import TeoShotKit
 
-/// Contents of the status item menu.
-/// Capture actions stay placeholders until M1 wires the CaptureEngine;
-/// they are additionally gated on the Screen Recording grant.
+/// Contents of the status item menu. Capture and recording entries are
+/// gated on the Screen Recording grant; while a recording runs, the
+/// recording entry point gives way to Pause/Resume + Stop.
 struct StatusMenu: View {
     var permissions: PermissionsModel
+    var recording: RecordingController
     var showOnboarding: () -> Void
     var captureArea: () -> Void
     var captureWindow: () -> Void
     var captureFullscreen: () -> Void
+    var recordRegion: () -> Void
+    var recordFullscreen: () -> Void
     var openProject: () -> Void
 
     @Environment(\.openSettings) private var openSettings
-
-    /// Flips when M3 lands the recording pipeline.
-    private let recordingImplemented = false
 
     var body: some View {
         // Menu open is a focus event: opening the status menu does not
@@ -43,8 +43,27 @@ struct StatusMenu: View {
             captureFullscreen()
         }
         .disabled(!permissions.screenRecordingGranted)
-        Button("Record Screen", systemImage: "record.circle") {}
-            .disabled(!recordingImplemented || !permissions.screenRecordingGranted)
+        if recording.isRecording {
+            Button(
+                recording.isPaused ? "Resume Recording" : "Pause Recording",
+                systemImage: recording.isPaused ? "play.circle" : "pause.circle"
+            ) {
+                recording.togglePause()
+            }
+            Button("Stop Recording", systemImage: "stop.circle") {
+                Task { await recording.stop() }
+            }
+        } else {
+            Menu("Record Screen", systemImage: "record.circle") {
+                Button("Record Selected Area…", systemImage: "rectangle.dashed.badge.record") {
+                    recordRegion()
+                }
+                Button("Record Fullscreen", systemImage: "record.circle") {
+                    recordFullscreen()
+                }
+            }
+            .disabled(!permissions.screenRecordingGranted)
+        }
 
         Divider()
 

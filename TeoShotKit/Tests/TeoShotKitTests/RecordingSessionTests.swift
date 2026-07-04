@@ -47,6 +47,18 @@ struct SampleRetimerTests {
         #expect(retimer.retimed(t(6)) == t(4))
     }
 
+    @Test func outputPositionFreezesWhilePausedWithoutConsuming() {
+        var retimer = SampleRetimer()
+        #expect(retimer.outputPosition(for: t(2)) == t(2))
+
+        retimer.pause(at: t(2.5))
+        #expect(retimer.outputPosition(for: t(4)) == t(2.5), "frozen at the pause boundary")
+
+        retimer.resume(at: t(5.5)) // 3s gap
+        #expect(retimer.outputPosition(for: t(6)) == t(3))
+        #expect(retimer.retimed(t(6)) == t(3), "peeks must not disturb sample retiming")
+    }
+
     @Test func worksAtAudioTimescales() {
         var retimer = SampleRetimer()
         retimer.pause(at: CMTime(value: 44100, timescale: 44100))  // 1.0s
@@ -202,6 +214,60 @@ struct RecordingSessionTests {
         let asset = AVURLAsset(url: result.url)
         let duration = try await asset.load(.duration)
         #expect(abs(CMTimeGetSeconds(duration) - 1.0) < 0.2)
+    }
+
+    @Test func elapsedAnchorsAtFirstFrameAndFreezesOnPause() async throws {
+        let source = FakeFrameSource()
+        let clockBox = ClockBox()
+        let session = makeSession(source: source, clock: { clockBox.now })
+        try await session.start()
+
+        // Nothing recorded until the first frame lands.
+        clockBox.now = CMTime(seconds: 0.2, preferredTimescale: 600)
+        #expect(session.elapsed == 0)
+
+        // The first frame anchors the timeline at its PTS.
+        source.push(makeVideoFrame(index: 0, at: 0.2))
+        clockBox.now = CMTime(seconds: 1.2, preferredTimescale: 600)
+        #expect(abs(session.elapsed - 1.0) < 0.001)
+
+        // Pause freezes the display while the clock runs on.
+        try session.pause()
+        clockBox.now = CMTime(seconds: 9.2, preferredTimescale: 600)
+        #expect(abs(session.elapsed - 1.0) < 0.001)
+
+        // Resume continues from the frozen offset, not from wall clock.
+        try session.resume() // 8s paused
+        clockBox.now = CMTime(seconds: 9.7, preferredTimescale: 600)
+        #expect(abs(session.elapsed - 1.5) < 0.001)
+
+        await session.discard()
+    }
+
+    @Test func elapsedAtStopMatchesResultDuration() async throws {
+        let source = FakeFrameSource()
+        let clockBox = ClockBox()
+        let session = makeSession(source: source, clock: { clockBox.now })
+        try await session.start()
+
+        for index in 0..<15 {
+            source.push(makeVideoFrame(index: index, at: Double(index) / 30))
+        }
+        clockBox.now = CMTime(seconds: 0.5, preferredTimescale: 600)
+        try session.pause()
+        clockBox.now = CMTime(seconds: 2.5, preferredTimescale: 600) // 2s paused
+        try session.resume()
+        for index in 0..<15 {
+            source.push(makeVideoFrame(index: index, at: 2.5 + Double(index) / 30))
+        }
+        clockBox.now = CMTime(seconds: 3.0, preferredTimescale: 600)
+
+        let displayed = session.elapsed
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        #expect(abs(displayed - result.duration) < 1.0 / 30,
+                "menu timer and file must share one timeline")
     }
 
     @Test func fileGrowsOnDiskDuringTheSession() async throws {

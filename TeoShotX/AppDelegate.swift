@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = SettingsStore()
     let captureEngine = CaptureEngine()
     private(set) lazy var quickAccess = QuickAccessOverlayController(settings: settings)
+    private(set) lazy var recording = RecordingController(menuBar: menuBarState)
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
@@ -31,11 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setHandler(for: .captureFullscreen) { [weak self] in
             self?.captureFullscreen()
         }
+        hotkeys.setHandler(for: .recordScreen) { [weak self] in
+            self?.recordScreenHotkey()
+        }
         hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
 
         quickAccess.annotateHandler = { [weak self] result in
             self?.openEditor(for: result)
+        }
+        recording.deliver = { [weak self] result in
+            self?.deliverRecording(result)
         }
 
         // Model init read the launch preflight; that's accurate at launch.
@@ -202,11 +209,89 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// ⌥⇧6 toggles: starts region selection when idle, stops the active
+    /// recording otherwise — the ⇧⌘5 convention, and stopping must not
+    /// require the mouse.
+    func recordScreenHotkey() {
+        if recording.isRecording {
+            Task { await recording.stop() }
+        } else {
+            beginRegionRecording()
+        }
+    }
+
+    /// Region recording rides the same selection overlay as area capture.
+    /// One difference: the panels are torn down BEFORE the stream starts —
+    /// a recording must never show the selection chrome, teardown is
+    /// synchronous, and SCStream startup takes strictly longer than the
+    /// panel close. Their window IDs are excluded from the filter as a
+    /// second line of defense.
+    func beginRegionRecording() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard !recording.isRecording, areaSelection == nil, windowPick == nil else { return }
+        let controller = AreaSelectionController()
+        areaSelection = controller
+
+        Task {
+            var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
+            for screen in NSScreen.screens {
+                guard let displayID = screen.displayID else { continue }
+                if let shot = try? await captureEngine.perform(FullscreenCapture(displayID: displayID)) {
+                    backdrops[displayID] = shot
+                }
+            }
+            controller.begin(backdrops: backdrops) { [weak self] outcome in
+                guard let self else { return }
+                controller.teardown()
+                self.areaSelection = nil
+                guard case .selected(let selection) = outcome else { return }
+                Task {
+                    await self.recording.start(
+                        target: .region(displayID: selection.displayID, rect: selection.sourceRect),
+                        excludedWindowIDs: selection.excludedWindowIDs
+                    )
+                }
+            }
+        }
+    }
+
+    /// Records the display under the cursor, same rule as fullscreen capture.
+    func beginFullscreenRecording() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard !recording.isRecording else { return }
+        let mouse = NSEvent.mouseLocation
+        let screens = NSScreen.screens
+        let screen = DisplayGeometry.frameIndex(containing: mouse, frames: screens.map(\.frame))
+            .map { screens[$0] } ?? NSScreen.main
+        guard let displayID = screen?.displayID else { return }
+        Task { await recording.start(target: .display(displayID)) }
+    }
+
     /// Single post-capture route: every capture becomes a Quick Access
     /// card; disk and pasteboard are reached only through its actions.
     /// The card appearing is the success cue, so no icon flash here.
     private func deliver(_ result: CaptureResult) {
         quickAccess.present(result)
+    }
+
+    /// Recordings land as a video card. The poster read is best-effort:
+    /// a thumbnail failure must never cost the user the recording.
+    private func deliverRecording(_ result: RecordingResult) {
+        Task {
+            var poster: VideoThumbnailer.Poster?
+            do {
+                poster = try await VideoThumbnailer.poster(for: result.url)
+            } catch {
+                log.error("poster generation failed: \(error)")
+            }
+            quickAccess.present(result, poster: poster)
+        }
     }
 
     func showOnboarding() {

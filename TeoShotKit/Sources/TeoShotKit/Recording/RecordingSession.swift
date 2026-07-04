@@ -49,6 +49,11 @@ public final class RecordingSession {
         core = RecordingWriterCore(outputURL: outputURL)
     }
 
+    /// Seconds of recorded material so far: anchored at the first written
+    /// frame and frozen while paused — the same timeline the file gets, so
+    /// an elapsed display cannot drift from the saved duration.
+    public var elapsed: TimeInterval { core.recordedElapsed(at: now()) }
+
     public func start() async throws {
         guard state == .idle else { throw RecordingError.invalidTransition }
         startedAt = Date()
@@ -174,6 +179,16 @@ final class RecordingWriterCore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         retimer.resume(at: time)
+    }
+
+    /// Recorded material up to `time`, on the retimed (pause-free) timeline.
+    /// Zero until the first frame lands.
+    func recordedElapsed(at time: CMTime) -> TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let firstPTS else { return 0 }
+        let position = retimer.outputPosition(for: time)
+        return max(0, CMTimeGetSeconds(CMTimeSubtract(position, firstPTS)))
     }
 
     func finish() async throws -> (duration: TimeInterval, frameCount: Int) {

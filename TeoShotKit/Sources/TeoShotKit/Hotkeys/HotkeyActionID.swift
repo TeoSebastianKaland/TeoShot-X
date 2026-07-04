@@ -20,6 +20,7 @@ public extension HotkeyCombo {
         .captureArea: HotkeyCombo(keyCode: 21, modifiers: [.option, .shift]), // ⌥⇧4
         .captureWindow: HotkeyCombo(keyCode: 23, modifiers: [.option, .shift]), // ⌥⇧5
         .captureFullscreen: HotkeyCombo(keyCode: 20, modifiers: [.option, .shift]), // ⌥⇧3
+        .recordScreen: HotkeyCombo(keyCode: 22, modifiers: [.option, .shift]), // ⌥⇧6
     ]
 
     /// Defaults that existed before configured-action tracking (M0). A

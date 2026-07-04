@@ -28,7 +28,7 @@ final class DragSourceView: NSView, NSDraggingSource {
     private let item: QuickAccessItem
     private let onDraggedOut: () -> Void
     private var mouseDownEvent: NSEvent?
-    private var activePromiseDelegate: CapturePromiseDelegate?
+    private var activePromiseDelegate: NSFilePromiseProviderDelegate?
 
     init(item: QuickAccessItem, options: SaveOptions, onDraggedOut: @escaping () -> Void) {
         self.item = item
@@ -54,9 +54,17 @@ final class DragSourceView: NSView, NSDraggingSource {
         mouseDownEvent = nil
         dragLog.info("starting drag session")
 
-        let promiseDelegate = CapturePromiseDelegate(result: item.result, options: options)
+        let promiseDelegate: NSFilePromiseProviderDelegate
+        let fileType: UTType
+        switch item.payload {
+        case .image(let result):
+            promiseDelegate = CapturePromiseDelegate(result: result, options: options)
+            fileType = options.format == .png ? UTType.png : UTType.jpeg
+        case .video(let recording):
+            promiseDelegate = RecordingPromiseDelegate(recording: recording, options: options)
+            fileType = UTType.mpeg4Movie
+        }
         activePromiseDelegate = promiseDelegate
-        let fileType = options.format == .png ? UTType.png : UTType.jpeg
         let provider = NSFilePromiseProvider(fileType: fileType.identifier, delegate: promiseDelegate)
 
         let dragItem = NSDraggingItem(pasteboardWriter: provider)
@@ -113,6 +121,46 @@ final class CapturePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
             completionHandler(nil)
         } catch {
             dragLog.error("promise write failed: \(error)")
+            completionHandler(error)
+        }
+    }
+
+    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+        queue
+    }
+}
+
+/// Redeems a recording's file promise by MOVING the temp file to the drop
+/// destination — the bytes are already encoded, and the move doubles as
+/// the temp cleanup. An unredeemed promise leaves the temp file in place.
+final class RecordingPromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
+    private let recording: RecordingResult
+    private let options: SaveOptions
+    private let queue = OperationQueue()
+
+    init(recording: RecordingResult, options: SaveOptions) {
+        self.recording = recording
+        self.options = options
+    }
+
+    func filePromiseProvider(
+        _ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String
+    ) -> String {
+        let base = FilenameTemplateRenderer.render(options.template, date: recording.startedAt)
+        return base + "." + recording.url.pathExtension
+    }
+
+    func filePromiseProvider(
+        _ filePromiseProvider: NSFilePromiseProvider,
+        writePromiseTo url: URL,
+        completionHandler: @escaping (Error?) -> Void
+    ) {
+        do {
+            try FileManager.default.moveItem(at: recording.url, to: url)
+            dragLog.info("recording promise redeemed at \(url.path)")
+            completionHandler(nil)
+        } catch {
+            dragLog.error("recording promise move failed: \(error)")
             completionHandler(error)
         }
     }

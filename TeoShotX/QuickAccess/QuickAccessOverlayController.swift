@@ -31,25 +31,44 @@ final class QuickAccessOverlayController {
     }
 
     func present(_ result: CaptureResult) {
+        present(QuickAccessItem(result: result))
+    }
+
+    func present(_ recording: RecordingResult, poster: VideoThumbnailer.Poster?) {
+        present(QuickAccessItem(recording: recording, poster: poster))
+    }
+
+    private func present(_ item: QuickAccessItem) {
         hidePanelTask?.cancel()
         hidePanelTask = nil
-        items.append(QuickAccessItem(result: result))
-        if items.count > Self.maxStack {
-            items.removeFirst(items.count - Self.maxStack)
+        // A card leaving unrouted is a dismissal: falling off the stack
+        // must clean up the same way (recordings hold a temp file).
+        let overflow = max(0, items.count + 1 - Self.maxStack)
+        for old in items.prefix(overflow) {
+            deleteTempFile(of: old)
         }
+        items.removeFirst(overflow)
+        items.append(item)
         layoutPanel()
         panel?.orderFrontRegardless()
     }
 
     func save(_ item: QuickAccessItem) {
         let options = settings.saveOptions
-        let result = item.result
         Task {
             do {
-                let url = try await Task.detached {
-                    try CaptureSaver().save(result, options: options)
-                }.value
-                log.info("quick access save: \(url.path)")
+                switch item.payload {
+                case .image(let result):
+                    let url = try await Task.detached {
+                        try CaptureSaver().save(result, options: options)
+                    }.value
+                    log.info("quick access save: \(url.path)")
+                case .video(let result):
+                    let url = try await Task.detached {
+                        try RecordingSaver().save(result, options: options)
+                    }.value
+                    log.info("quick access recording save: \(url.path)")
+                }
                 remove(item)
             } catch {
                 log.error("quick access save failed: \(error)")
@@ -58,19 +77,30 @@ final class QuickAccessOverlayController {
     }
 
     func copy(_ item: QuickAccessItem) {
-        CapturePasteboard.write(item.result)
+        guard let result = item.imageResult else { return }
+        CapturePasteboard.write(result)
         remove(item)
     }
 
     func dismiss(_ item: QuickAccessItem) {
+        deleteTempFile(of: item)
         remove(item)
     }
 
     /// Routes the capture into the editor; like save/copy, the card's job
     /// is done and it leaves the stack.
     func annotate(_ item: QuickAccessItem) {
-        annotateHandler?(item.result)
+        guard let result = item.imageResult else { return }
+        annotateHandler?(result)
         remove(item)
+    }
+
+    /// A dismissed recording is abandoned: its temp file goes with it.
+    /// Save and drag-out MOVE the temp file instead, so this only fires
+    /// for cards that still own one.
+    private func deleteTempFile(of item: QuickAccessItem) {
+        guard let recording = item.recordingResult else { return }
+        try? FileManager.default.removeItem(at: recording.url)
     }
 
     func draggedOut(_ item: QuickAccessItem) {
