@@ -3,7 +3,7 @@ import Observation
 import TeoShotKit
 
 enum EditorTool: Hashable {
-    case select, arrow, line, rectangle, ellipse, freehand, text
+    case select, arrow, line, rectangle, ellipse, freehand, text, blur, pixelate
 }
 
 /// Editor UI state shared between the toolbar, the canvas, and the window

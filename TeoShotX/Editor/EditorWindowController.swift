@@ -44,7 +44,9 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             onSave: { [weak self] in self?.saveAndClose() },
             onCopy: { [weak self] in self?.copyFlattened() }
         )
-        window.contentView = NSHostingView(rootView: view)
+        // First-mouse so drawing works immediately even when the window
+        // isn't key (macOS 26 cooperative activation can leave it that way).
+        window.contentView = FirstMouseHostingView(rootView: view)
         window.delegate = self
         sizeToCapture(result)
         window.center()

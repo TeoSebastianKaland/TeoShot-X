@@ -41,11 +41,14 @@ struct EditorView: View {
                 (.text, "textformat", "Text"),
             ])
 
+            toolGroup([
+                (.blur, "drop.halffull", "Blur"),
+                (.pixelate, "squareshape.split.3x3", "Pixelate"),
+            ])
+
             disabledToolGroup([
                 ("highlighter", "Highlighter — Slice 5"),
                 ("1.circle", "Counter — Slice 5"),
-                ("drop.halffull", "Blur — Slice 4"),
-                ("squareshape.split.3x3", "Pixelate — Slice 4"),
                 ("crop", "Crop — Slice 6"),
             ])
 

@@ -30,9 +30,16 @@ struct EditorCanvas: View {
 
     var body: some View {
         let document = session.document
+        // The canvas displays the EXPORT renderer's output directly (with
+        // the live draft substituted), so preview and export are pixel-
+        // identical by construction — including redactions, which sample
+        // the composed bitmap and can't be drawn as a vector overlay.
+        let displayed = AnnotationRenderer.render(
+            document.replacingAnnotations(displayList(in: document))
+        ) ?? document.original
         ZStack {
             Color(nsColor: .underPageBackgroundColor)
-            Image(decorative: document.original, scale: document.scale)
+            Image(decorative: displayed, scale: document.scale)
                 .resizable()
                 .scaledToFit()
                 .overlay(
@@ -59,12 +66,10 @@ struct EditorCanvas: View {
     private func interactionLayer(viewSize: CGSize, document: AnnotationDocument) -> some View {
         let zoom = viewSize.width / max(document.pointSize.width, 1)
         ZStack(alignment: .topLeading) {
-            Canvas { context, _ in
-                context.withCGContext { cg in
-                    cg.scaleBy(x: zoom, y: zoom)
-                    AnnotationRenderer.draw(displayList(in: document), in: cg)
-                }
-            }
+            // The document pixels come from the rendered image below this
+            // overlay; Color.clear keeps the gesture layer full-size now
+            // that no Canvas child stretches the ZStack.
+            Color.clear
 
             selectionChrome(document: document, zoom: zoom)
 
@@ -237,6 +242,10 @@ struct EditorCanvas: View {
             ))
         case .freehand:
             .freehand(FreehandAnnotation(points: [start], color: ui.color, lineWidth: ui.strokeWidth))
+        case .blur:
+            .blur(BlurAnnotation(rect: rect(start, end)))
+        case .pixelate:
+            .pixelate(PixelateAnnotation(rect: rect(start, end)))
         case .select, .text:
             nil
         }
@@ -248,6 +257,8 @@ struct EditorCanvas: View {
         case .line(var a): a.start = start; a.end = end; return .line(a)
         case .rectangle(var a): a.rect = rect(start, end); return .rectangle(a)
         case .ellipse(var a): a.rect = rect(start, end); return .ellipse(a)
+        case .blur(var a): a.rect = rect(start, end); return .blur(a)
+        case .pixelate(var a): a.rect = rect(start, end); return .pixelate(a)
         default: return annotation
         }
     }

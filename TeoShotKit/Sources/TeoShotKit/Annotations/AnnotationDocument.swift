@@ -33,6 +33,12 @@ public struct AnnotationDocument: @unchecked Sendable {
         annotations.first { $0.id == id }
     }
 
+    /// A copy with a different layer list — the canvas uses this to render
+    /// its live draft through the same renderer as export.
+    public func replacingAnnotations(_ list: [Annotation]) -> AnnotationDocument {
+        AnnotationDocument(original: original, scale: scale, annotations: list, cropRect: cropRect)
+    }
+
     // MARK: Mutations
 
     public mutating func add(_ annotation: Annotation) {

@@ -1,4 +1,6 @@
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import CoreText
 import Foundation
 
@@ -39,13 +41,84 @@ public enum AnnotationRenderer {
         context.draw(document.original, in: CGRect(origin: .zero, size: pointSize))
         context.restoreGState()
 
-        draw(document.annotations, in: context)
+        // Layers in order. Redactions snapshot the bitmap composed SO FAR
+        // (original + everything below them), so they are re-applied from
+        // clean pixels every render — non-destructive and order-aware.
+        for annotation in document.annotations {
+            switch annotation {
+            case .blur(let blur):
+                applyRedaction(
+                    in: context, region: blur.rect, visible: visible, scale: scale
+                ) { patch in
+                    patch.clampedToExtent()
+                        .applyingGaussianBlur(sigma: blur.radius * scale)
+                        .cropped(to: patch.extent)
+                }
+            case .pixelate(let pixelate):
+                applyRedaction(
+                    in: context, region: pixelate.rect, visible: visible, scale: scale
+                ) { patch in
+                    let filter = CIFilter.pixellate()
+                    filter.inputImage = patch.clampedToExtent()
+                    filter.scale = Float(max(pixelate.blockSize * scale, 1))
+                    filter.center = .zero
+                    return (filter.outputImage ?? patch).cropped(to: patch.extent)
+                }
+            default:
+                draw([annotation], in: context)
+            }
+        }
         return context.makeImage()
     }
 
-    /// Draws annotations into a context whose space is top-left-origin
-    /// document points. Blur and pixelate are rendered in Slice 4 (they
-    /// sample the composed base); other kinds draw here.
+    private static let ciContext = CIContext()
+
+    /// Snapshots the composed bitmap, filters the region, and draws the
+    /// result back clipped to the region. Only callable in the bitmap
+    /// render path — which is the only path, since the editor canvas
+    /// displays render() output directly.
+    private static func applyRedaction(
+        in context: CGContext,
+        region: CGRect,
+        visible: CGRect,
+        scale: CGFloat,
+        filter: (CIImage) -> CIImage
+    ) {
+        guard let snapshot = context.makeImage() else { return }
+        let pixelRegion = CGRect(
+            x: (region.minX - visible.minX) * scale,
+            y: (region.minY - visible.minY) * scale,
+            width: region.width * scale,
+            height: region.height * scale
+        ).integral.intersection(
+            CGRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
+        )
+        guard !pixelRegion.isEmpty,
+              let patch = snapshot.cropping(to: pixelRegion) else { return }
+
+        let filtered = filter(CIImage(cgImage: patch))
+        guard let output = ciContext.createCGImage(
+            filtered, from: CGRect(x: 0, y: 0, width: patch.width, height: patch.height)
+        ) else { return }
+
+        // Back into flipped doc-point space; clip so edge rounding can't bleed.
+        let regionPoints = CGRect(
+            x: pixelRegion.minX / scale + visible.minX,
+            y: pixelRegion.minY / scale + visible.minY,
+            width: pixelRegion.width / scale,
+            height: pixelRegion.height / scale
+        )
+        context.saveGState()
+        context.clip(to: regionPoints)
+        context.translateBy(x: regionPoints.minX, y: regionPoints.minY + regionPoints.height)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(output, in: CGRect(origin: .zero, size: regionPoints.size))
+        context.restoreGState()
+    }
+
+    /// Draws non-redaction annotations into a context whose space is
+    /// top-left-origin document points. Redactions need the composed
+    /// bitmap to sample and are handled inside render().
     public static func draw(_ annotations: [Annotation], in context: CGContext) {
         for annotation in annotations {
             context.saveGState()
@@ -59,7 +132,7 @@ public enum AnnotationRenderer {
             case .text(let text): draw(text, in: context)
             case .counter(let counter): draw(counter, in: context)
             case .blur, .pixelate:
-                break // Slice 4: needs the composed base as a sample source.
+                break // handled by render(), which owns the bitmap.
             }
             context.restoreGState()
         }
