@@ -13,6 +13,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     var onClose: ((UUID) -> Void)?
 
     private let session: EditorSession
+    private let uiState = EditorUIState()
     private let settings: SettingsStore
     private let window: NSWindow
     private var keyMonitor: Any?
@@ -39,6 +40,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
 
         let view = EditorView(
             session: session,
+            ui: uiState,
             onSave: { [weak self] in self?.saveAndClose() },
             onCopy: { [weak self] in self?.copyFlattened() }
         )
@@ -50,7 +52,10 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        NSApp.activate()
+        // Cooperative activation (macOS 14+) denies a plain activate() for
+        // a background LSUIElement app, leaving the editor unable to become
+        // key — text entry would land in the previous app. Force it.
+        NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -87,6 +92,27 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             guard let self, event.window === self.window else { return event }
             let command = event.modifierFlags.contains(.command)
             let shift = event.modifierFlags.contains(.shift)
+
+            // While a text field is capturing input, only window-level
+            // commands pass through here.
+            if !self.uiState.isEditingText {
+                switch event.keyCode {
+                case 51, 117: // Delete, forward delete
+                    if let selectedID = self.uiState.selectedID {
+                        self.session.perform { $0.remove(id: selectedID) }
+                        self.uiState.selectedID = nil
+                        return nil
+                    }
+                case 53: // Esc: drop selection
+                    if self.uiState.selectedID != nil {
+                        self.uiState.selectedID = nil
+                        return nil
+                    }
+                default:
+                    break
+                }
+            }
+
             switch (event.charactersIgnoringModifiers, command, shift) {
             case ("z", true, false):
                 self.session.undo()

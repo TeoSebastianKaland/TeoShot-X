@@ -201,6 +201,22 @@ public enum AnnotationRenderer {
         CTLineDraw(line, context)
     }
 
+    /// Measured extent of a text annotation in document points — used by
+    /// hit-testing and selection chrome so they match what gets drawn.
+    public static func bounds(of text: TextAnnotation) -> CGRect {
+        let font = CTFontCreateUIFontForLanguage(.system, text.fontSize, nil)
+            ?? CTFontCreateWithName("Helvetica" as CFString, text.fontSize, nil)
+        let line = ctLine(text.text.isEmpty ? " " : text.text, font: font, color: text.color)
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        var leading: CGFloat = 0
+        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+        return CGRect(
+            x: text.origin.x, y: text.origin.y,
+            width: max(width, 4), height: ascent + descent + leading
+        )
+    }
+
     private static func ctLine(_ string: String, font: CTFont, color: AnnotationColor) -> CTLine {
         let attributes: [CFString: Any] = [
             kCTFontAttributeName: font,

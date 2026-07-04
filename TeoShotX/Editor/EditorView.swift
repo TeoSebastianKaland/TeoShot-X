@@ -1,43 +1,57 @@
 import SwiftUI
 import TeoShotKit
 
-/// The editor chrome: tool strip on top, canvas below. Tools activate in
-/// Slice 3+; the strip is fully designed now so the editor reads as a
-/// finished surface, not a placeholder.
+/// The editor chrome: tool strip on top, canvas below. Redaction and crop
+/// activate in Slices 4/6; everything else is live.
 struct EditorView: View {
     var session: EditorSession
+    var ui: EditorUIState
     var onSave: () -> Void
     var onCopy: () -> Void
+
+    private static let palette: [AnnotationColor] = [
+        .annotationRed,
+        AnnotationColor(red: 1.0, green: 0.58, blue: 0.11), // orange
+        AnnotationColor(red: 1.0, green: 0.83, blue: 0.15), // yellow
+        AnnotationColor(red: 0.22, green: 0.78, blue: 0.35), // green
+        AnnotationColor(red: 0.12, green: 0.51, blue: 0.98), // blue
+        .black,
+        .white,
+    ]
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
             Divider()
-            EditorCanvas(session: session)
+            EditorCanvas(session: session, ui: ui)
         }
     }
 
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             toolGroup([
-                ("cursorarrow", "Select"),
-                ("arrow.up.right", "Arrow"),
-                ("line.diagonal", "Line"),
-                ("rectangle", "Rectangle"),
-                ("circle", "Ellipse"),
-                ("scribble.variable", "Freehand"),
-                ("highlighter", "Highlighter"),
-                ("textformat", "Text"),
-                ("1.circle", "Counter"),
+                (.select, "cursorarrow", "Select"),
+                (.arrow, "arrow.up.right", "Arrow"),
+                (.line, "line.diagonal", "Line"),
+                (.rectangle, "rectangle", "Rectangle"),
+                (.ellipse, "circle", "Ellipse"),
+                (.freehand, "scribble.variable", "Freehand"),
+                (.text, "textformat", "Text"),
             ])
 
-            toolGroup([
-                ("drop.halffull", "Blur"),
-                ("squareshape.split.3x3", "Pixelate"),
-                ("crop", "Crop"),
+            disabledToolGroup([
+                ("highlighter", "Highlighter — Slice 5"),
+                ("1.circle", "Counter — Slice 5"),
+                ("drop.halffull", "Blur — Slice 4"),
+                ("squareshape.split.3x3", "Pixelate — Slice 4"),
+                ("crop", "Crop — Slice 6"),
             ])
+
+            Divider().frame(height: 20)
+
+            styleControls
 
             Spacer()
 
@@ -69,19 +83,29 @@ struct EditorView: View {
         .background(.bar)
     }
 
-    private func toolGroup(_ tools: [(symbol: String, name: String)]) -> some View {
+    private func toolGroup(_ tools: [(tool: EditorTool, symbol: String, name: String)]) -> some View {
         HStack(spacing: 2) {
-            ForEach(tools, id: \.symbol) { tool in
-                Button {} label: {
-                    Image(systemName: tool.symbol)
+            ForEach(tools, id: \.symbol) { entry in
+                let isActive = ui.tool == entry.tool
+                Button {
+                    ui.tool = entry.tool
+                    if entry.tool != .select {
+                        ui.selectedID = nil
+                    }
+                } label: {
+                    Image(systemName: entry.symbol)
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 30, height: 26)
                         .contentShape(Rectangle())
+                        .foregroundStyle(isActive ? Color.white : Color.primary)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(isActive ? Color.accentColor : .clear)
+                        )
                 }
                 .buttonStyle(.borderless)
-                .disabled(true)
-                .help("\(tool.name) — arrives with the tool slices")
-                .accessibilityLabel(tool.name)
+                .help(entry.name)
+                .accessibilityLabel(entry.name)
             }
         }
         .padding(3)
@@ -90,32 +114,106 @@ struct EditorView: View {
                 .fill(Color.primary.opacity(0.05))
         )
     }
-}
 
-/// The document surface: the untouched original bitmap with the layer
-/// stack drawn over it by the SAME Kit renderer the export path uses.
-private struct EditorCanvas: View {
-    var session: EditorSession
-
-    var body: some View {
-        let document = session.document
-        ZStack {
-            Color(nsColor: .underPageBackgroundColor)
-            Image(decorative: document.original, scale: document.scale)
-                .resizable()
-                .scaledToFit()
-                .overlay(
-                    Canvas { context, size in
-                        let zoom = size.width / document.pointSize.width
-                        context.withCGContext { cg in
-                            cg.scaleBy(x: zoom, y: zoom)
-                            AnnotationRenderer.draw(document.annotations, in: cg)
-                        }
-                    }
-                )
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                .padding(18)
+    private func disabledToolGroup(_ tools: [(symbol: String, help: String)]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(tools, id: \.symbol) { entry in
+                Button {} label: {
+                    Image(systemName: entry.symbol)
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 30, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(true)
+                .help(entry.help)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    // MARK: Style controls
+
+    private var selectedAnnotation: Annotation? {
+        ui.selectedID.flatMap { session.document.annotation(id: $0) }
+    }
+
+    private var styleControls: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 5) {
+                ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, swatch in
+                    swatchButton(swatch)
+                }
+            }
+
+            Menu {
+                ForEach([2, 3, 4, 6, 8], id: \.self) { width in
+                    Button("\(width) pt") { applyStrokeWidth(CGFloat(width)) }
+                }
+            } label: {
+                Label("\(Int(ui.strokeWidth)) pt", systemImage: "lineweight")
+                    .font(.system(size: 12))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Stroke width")
+
+            if ui.tool == .text || isTextSelected {
+                Menu {
+                    ForEach([14, 18, 24, 32, 44], id: \.self) { size in
+                        Button("\(size) pt") { applyFontSize(CGFloat(size)) }
+                    }
+                } label: {
+                    Label("\(Int(ui.fontSize)) pt", systemImage: "textformat.size")
+                        .font(.system(size: 12))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Text size")
+            }
+        }
+    }
+
+    private var isTextSelected: Bool {
+        if case .text = selectedAnnotation { true } else { false }
+    }
+
+    private func swatchButton(_ swatch: AnnotationColor) -> some View {
+        let isCurrent = swatch == ui.color
+        return Button {
+            ui.color = swatch
+            if let selected = selectedAnnotation {
+                session.perform { $0.update(AnnotationStyling.withColor(selected, swatch)) }
+            }
+        } label: {
+            Circle()
+                .fill(Color(red: swatch.red, green: swatch.green, blue: swatch.blue))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.accentColor, lineWidth: isCurrent ? 2 : 0)
+                        .padding(-2.5)
+                )
+                .frame(width: 14, height: 14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func applyStrokeWidth(_ width: CGFloat) {
+        ui.strokeWidth = width
+        if let selected = selectedAnnotation {
+            session.perform { $0.update(AnnotationStyling.withLineWidth(selected, width)) }
+        }
+    }
+
+    private func applyFontSize(_ size: CGFloat) {
+        ui.fontSize = size
+        if let selected = selectedAnnotation {
+            session.perform { $0.update(AnnotationStyling.withFontSize(selected, size)) }
+        }
     }
 }
