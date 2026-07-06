@@ -25,19 +25,22 @@ final class RecordingController {
     var deliver: ((RecordingResult) -> Void)?
 
     private let menuBar: MenuBarState
+    private let webcam: WebcamOverlayController?
     private var session: RecordingSession?
     private var ticker: Task<Void, Never>?
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "recording")
 
-    init(menuBar: MenuBarState) {
+    init(menuBar: MenuBarState, webcam: WebcamOverlayController? = nil) {
         self.menuBar = menuBar
+        self.webcam = webcam
     }
 
     func start(
         target: RecordingTarget,
         excludedWindowIDs: [CGWindowID] = [],
         systemAudio: Bool = false,
-        microphone: Bool = false
+        microphone: Bool = false,
+        showWebcam: Bool = false
     ) async {
         guard session == nil else { return }
         let frameSource = SCStreamFrameSource(
@@ -62,6 +65,9 @@ final class RecordingController {
         }
         isRecording = true
         isPaused = false
+        if showWebcam {
+            webcam?.show()
+        }
         startTicker()
     }
 
@@ -85,6 +91,8 @@ final class RecordingController {
               session.state == .recording || session.state == .paused else { return }
         // Read before stop(): this is the number the menu bar was showing.
         let displayedElapsed = session.elapsed
+        // The bubble leaves with the recording — it exists to be recorded.
+        webcam?.hide()
         endTicker()
         do {
             let result = try await session.stop()

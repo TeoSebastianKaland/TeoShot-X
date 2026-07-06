@@ -61,6 +61,35 @@ public final class SettingsStore {
         didSet { defaults.set(recordsMicrophone, forKey: Key.recordsMicrophone) }
     }
 
+    /// Whether recordings show the on-screen webcam bubble. Default off;
+    /// enabling it triggers the one-time camera TCC prompt on the next
+    /// recording.
+    public var showsWebcamOverlay: Bool {
+        didSet { defaults.set(showsWebcamOverlay, forKey: Key.showsWebcamOverlay) }
+    }
+
+    public var webcamShape: WebcamShape {
+        didSet { defaults.set(webcamShape.rawValue, forKey: Key.webcamShape) }
+    }
+
+    public var webcamSize: WebcamSize {
+        didSet { defaults.set(webcamSize.rawValue, forKey: Key.webcamSize) }
+    }
+
+    /// Where the user last dragged the bubble (panel origin in screen
+    /// points); nil means the default corner.
+    public var webcamPosition: CGPoint? {
+        didSet {
+            if let webcamPosition {
+                defaults.set(webcamPosition.x, forKey: Key.webcamPositionX)
+                defaults.set(webcamPosition.y, forKey: Key.webcamPositionY)
+            } else {
+                defaults.removeObject(forKey: Key.webcamPositionX)
+                defaults.removeObject(forKey: Key.webcamPositionY)
+            }
+        }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -96,6 +125,18 @@ public final class SettingsStore {
             defaults.object(forKey: Key.recordsSystemAudio) as? Bool ?? true
         recordsMicrophone =
             defaults.object(forKey: Key.recordsMicrophone) as? Bool ?? false
+        showsWebcamOverlay =
+            defaults.object(forKey: Key.showsWebcamOverlay) as? Bool ?? false
+        webcamShape = defaults.string(forKey: Key.webcamShape)
+            .flatMap(WebcamShape.init(rawValue:)) ?? .circle
+        webcamSize = defaults.string(forKey: Key.webcamSize)
+            .flatMap(WebcamSize.init(rawValue:)) ?? .medium
+        if let x = defaults.object(forKey: Key.webcamPositionX) as? Double,
+           let y = defaults.object(forKey: Key.webcamPositionY) as? Double {
+            webcamPosition = CGPoint(x: x, y: y)
+        } else {
+            webcamPosition = nil
+        }
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -117,6 +158,11 @@ public final class SettingsStore {
         static let windowCaptureShadow = "settings.windowCaptureShadow"
         static let recordsSystemAudio = "settings.recordsSystemAudio"
         static let recordsMicrophone = "settings.recordsMicrophone"
+        static let showsWebcamOverlay = "settings.showsWebcamOverlay"
+        static let webcamShape = "settings.webcamShape"
+        static let webcamSize = "settings.webcamSize"
+        static let webcamPositionX = "settings.webcamPositionX"
+        static let webcamPositionY = "settings.webcamPositionY"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

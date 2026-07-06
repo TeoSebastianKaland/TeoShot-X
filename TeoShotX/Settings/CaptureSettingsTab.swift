@@ -46,6 +46,23 @@ struct CaptureSettingsTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section("Webcam Bubble") {
+                Toggle("Show webcam while recording", isOn: $settings.showsWebcamOverlay)
+                Picker("Shape", selection: $settings.webcamShape) {
+                    Text("Circle").tag(WebcamShape.circle)
+                    Text("Rounded rectangle").tag(WebcamShape.roundedRectangle)
+                }
+                Picker("Size", selection: $settings.webcamSize) {
+                    Text("Small").tag(WebcamSize.small)
+                    Text("Medium").tag(WebcamSize.medium)
+                    Text("Large").tag(WebcamSize.large)
+                }
+                .pickerStyle(.segmented)
+                Text("Drag the bubble to reposition it; hover it for shape and size controls. The camera asks for permission on the first recording.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

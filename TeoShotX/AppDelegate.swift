@@ -12,7 +12,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = SettingsStore()
     let captureEngine = CaptureEngine()
     private(set) lazy var quickAccess = QuickAccessOverlayController(settings: settings)
-    private(set) lazy var recording = RecordingController(menuBar: menuBarState)
+    private(set) lazy var webcamOverlay = WebcamOverlayController(settings: settings)
+    private(set) lazy var recording = RecordingController(menuBar: menuBarState, webcam: webcamOverlay)
+
+    /// App-owned chrome stills must never show: today just the webcam
+    /// bubble. Recording streams deliberately do NOT use this — the bubble
+    /// exists to be recorded.
+    private var stillCaptureExclusions: [CGWindowID] {
+        webcamOverlay.windowID.map { [$0] } ?? []
+    }
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
@@ -107,9 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .map { screens[$0] } ?? NSScreen.main
         Task {
             do {
-                let result = try await captureEngine.perform(
-                    FullscreenCapture(displayID: screen?.displayID)
-                )
+                let result = try await captureEngine.perform(FullscreenCapture(
+                    displayID: screen?.displayID,
+                    excludedWindowIDs: stillCaptureExclusions
+                ))
                 deliver(result)
             } catch {
                 log.error("fullscreen capture failed: \(error)")
@@ -179,7 +188,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
             for screen in NSScreen.screens {
                 guard let displayID = screen.displayID else { continue }
-                if let shot = try? await captureEngine.perform(FullscreenCapture(displayID: displayID)) {
+                if let shot = try? await captureEngine.perform(FullscreenCapture(
+                    displayID: displayID,
+                    excludedWindowIDs: stillCaptureExclusions
+                )) {
                     backdrops[displayID] = shot
                 }
             }
@@ -198,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         let result = try await self.captureEngine.perform(AreaCapture(
                             displayID: selection.displayID,
                             sourceRect: selection.sourceRect,
-                            excludedWindowIDs: selection.excludedWindowIDs
+                            excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions
                         ))
                         self.deliver(result)
                     } catch {
@@ -254,7 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         target: .region(displayID: selection.displayID, rect: selection.sourceRect),
                         excludedWindowIDs: selection.excludedWindowIDs,
                         systemAudio: audio.systemAudio,
-                        microphone: audio.microphone
+                        microphone: audio.microphone,
+                        showWebcam: self.settings.showsWebcamOverlay
                     )
                 }
             }
@@ -278,7 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await recording.start(
                 target: .display(displayID),
                 systemAudio: audio.systemAudio,
-                microphone: audio.microphone
+                microphone: audio.microphone,
+                showWebcam: settings.showsWebcamOverlay
             )
         }
     }

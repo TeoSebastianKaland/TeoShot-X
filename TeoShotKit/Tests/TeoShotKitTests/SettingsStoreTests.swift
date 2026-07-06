@@ -25,6 +25,35 @@ struct SettingsStoreTests {
         #expect(store.launchAtLogin == false)
     }
 
+    @Test func webcamDefaultsAndRoundTrip() {
+        let suiteName = "SettingsWebcamTest"
+        let suite = freshSuite(suiteName)
+
+        let store = SettingsStore(defaults: suite)
+        #expect(store.showsWebcamOverlay == false)
+        #expect(store.webcamShape == .circle)
+        #expect(store.webcamSize == .medium)
+        #expect(store.webcamPosition == nil)
+
+        store.showsWebcamOverlay = true
+        store.webcamShape = .roundedRectangle
+        store.webcamSize = .large
+        store.webcamPosition = CGPoint(x: 123, y: 456)
+
+        let second = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(second.showsWebcamOverlay == true)
+        #expect(second.webcamShape == .roundedRectangle)
+        #expect(second.webcamSize == .large)
+        #expect(second.webcamPosition == CGPoint(x: 123, y: 456))
+
+        // Clearing the position falls back to the default corner.
+        second.webcamPosition = nil
+        let third = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(third.webcamPosition == nil)
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
     @Test func audioPreferencesRoundTrip() {
         let suiteName = "SettingsAudioRoundTripTest"
         let suite = freshSuite(suiteName)

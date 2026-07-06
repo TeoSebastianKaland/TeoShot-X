@@ -2,15 +2,18 @@ import CoreGraphics
 import Foundation
 import ScreenCaptureKit
 
-/// Captures one entire display via ScreenCaptureKit.
+/// Captures one entire display via ScreenCaptureKit. App-owned chrome that
+/// must never appear in a still (the webcam bubble) is excluded by window ID.
 public struct FullscreenCapture: Capturable {
     public let kind: CaptureKind = .fullscreen
 
     private let displayID: CGDirectDisplayID?
+    private let excludedWindowIDs: [CGWindowID]
 
     /// - Parameter displayID: display to capture; `nil` means the main display.
-    public init(displayID: CGDirectDisplayID? = nil) {
+    public init(displayID: CGDirectDisplayID? = nil, excludedWindowIDs: [CGWindowID] = []) {
         self.displayID = displayID
+        self.excludedWindowIDs = excludedWindowIDs
     }
 
     public func capture() async throws -> CaptureResult {
@@ -24,7 +27,8 @@ public struct FullscreenCapture: Capturable {
             throw CaptureError.noDisplayFound
         }
 
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let excluded = content.windows.filter { excludedWindowIDs.contains($0.windowID) }
+        let filter = SCContentFilter(display: display, excludingWindows: excluded)
         let scale = CGFloat(filter.pointPixelScale)
 
         let configuration = SCStreamConfiguration()
