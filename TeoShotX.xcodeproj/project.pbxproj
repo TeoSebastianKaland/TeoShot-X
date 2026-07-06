@@ -207,6 +207,11 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.2.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					AVKit,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.teokaland.TeoShotX;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -231,6 +236,11 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.2.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					AVKit,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.teokaland.TeoShotX;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

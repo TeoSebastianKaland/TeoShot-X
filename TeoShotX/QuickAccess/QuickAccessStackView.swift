@@ -89,7 +89,11 @@ private struct QuickAccessCard: View {
             barButton("Save", systemImage: "square.and.arrow.down") {
                 controller.save(item)
             }
-            if !isVideo {
+            if isVideo {
+                barButton("Trim / GIF", systemImage: "scissors") {
+                    controller.trim(item)
+                }
+            } else {
                 barButton("Copy", systemImage: "doc.on.doc") {
                     controller.copy(item)
                 }

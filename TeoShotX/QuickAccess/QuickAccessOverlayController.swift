@@ -26,6 +26,9 @@ final class QuickAccessOverlayController {
     /// Set by the app delegate; opens the annotation editor.
     var annotateHandler: ((CaptureResult) -> Void)?
 
+    /// Set by the app delegate; opens the trim window for a recording.
+    var trimHandler: ((RecordingResult) -> Void)?
+
     init(settings: SettingsStore) {
         self.settings = settings
     }
@@ -93,6 +96,14 @@ final class QuickAccessOverlayController {
     func annotate(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
         annotateHandler?(result)
+        remove(item)
+    }
+
+    /// Hands the recording to the trim window, which owns the temp file
+    /// until it saves, exports, or hands the card back.
+    func trim(_ item: QuickAccessItem) {
+        guard let result = item.recordingResult else { return }
+        trimHandler?(result)
         remove(item)
     }
 

@@ -13,17 +13,30 @@ public struct RecordingSaver: Sendable {
         options: SaveOptions,
         fileManager: FileManager = .default
     ) throws -> URL {
+        try save(movieAt: result.url, startedAt: result.startedAt,
+                 options: options, fileManager: fileManager)
+    }
+
+    /// URL-based variant for derived movies (a trimmed export) that carry
+    /// the original recording's start date for naming.
+    @discardableResult
+    public func save(
+        movieAt movieURL: URL,
+        startedAt: Date,
+        options: SaveOptions,
+        fileManager: FileManager = .default
+    ) throws -> URL {
         try fileManager.createDirectory(
             at: options.directory, withIntermediateDirectories: true
         )
-        let base = FilenameTemplateRenderer.render(options.template, date: result.startedAt)
+        let base = FilenameTemplateRenderer.render(options.template, date: startedAt)
         let url = SaveNaming.collisionFreeURL(
             in: options.directory,
             base: base,
-            fileExtension: result.url.pathExtension,
+            fileExtension: movieURL.pathExtension,
             fileManager: fileManager
         )
-        try fileManager.moveItem(at: result.url, to: url)
+        try fileManager.moveItem(at: movieURL, to: url)
         return url
     }
 }

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var areaSelection: AreaSelectionController?
     private var windowPick: WindowPickController?
     private var editors: [UUID: EditorWindowController] = [:]
+    private var trimmers: [UUID: TrimWindowController] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "hotkeys")
@@ -51,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         recording.deliver = { [weak self] result in
             self?.deliverRecording(result)
+        }
+        quickAccess.trimHandler = { [weak self] result in
+            self?.openTrimWindow(for: result)
         }
 
         // Model init read the launch preflight; that's accurate at launch.
@@ -316,6 +320,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The card appearing is the success cue, so no icon flash here.
     private func deliver(_ result: CaptureResult) {
         quickAccess.present(result)
+    }
+
+    /// Trim window: takes the card's place while open; a cancelled or
+    /// GIF-only session hands the recording back to the stack.
+    private func openTrimWindow(for result: RecordingResult) {
+        let controller = TrimWindowController(recording: result, settings: settings)
+        controller.onClose = { [weak self] id, handBack in
+            guard let self else { return }
+            self.trimmers[id] = nil
+            if handBack {
+                self.deliverRecording(result)
+            }
+        }
+        trimmers[controller.id] = controller
+        controller.show()
     }
 
     /// Recordings land as a video card. The poster read is best-effort:
