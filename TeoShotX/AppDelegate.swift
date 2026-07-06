@@ -13,13 +13,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let captureEngine = CaptureEngine()
     private(set) lazy var quickAccess = QuickAccessOverlayController(settings: settings)
     private(set) lazy var webcamOverlay = WebcamOverlayController(settings: settings)
+    private(set) lazy var pins = PinsController(settings: settings)
     private(set) lazy var recording = RecordingController(menuBar: menuBarState, webcam: webcamOverlay)
 
-    /// App-owned chrome stills must never show: today just the webcam
-    /// bubble. Recording streams deliberately do NOT use this — the bubble
-    /// exists to be recorded.
+    /// App-owned chrome stills must never show: the webcam bubble and every
+    /// pinned capture. Recording streams deliberately do NOT use this —
+    /// bubbles and pins are on screen to be recorded.
     private var stillCaptureExclusions: [CGWindowID] {
-        webcamOverlay.windowID.map { [$0] } ?? []
+        (webcamOverlay.windowID.map { [$0] } ?? []) + pins.windowIDs
     }
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
@@ -55,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         quickAccess.trimHandler = { [weak self] result in
             self?.openTrimWindow(for: result)
+        }
+        quickAccess.pinHandler = { [weak self] result in
+            self?.pins.pin(result)
         }
 
         // Model init read the launch preflight; that's accurate at launch.

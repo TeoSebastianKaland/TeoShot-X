@@ -29,6 +29,9 @@ final class QuickAccessOverlayController {
     /// Set by the app delegate; opens the trim window for a recording.
     var trimHandler: ((RecordingResult) -> Void)?
 
+    /// Set by the app delegate; floats the capture as a pinned window.
+    var pinHandler: ((CaptureResult) -> Void)?
+
     init(settings: SettingsStore) {
         self.settings = settings
     }
@@ -104,6 +107,13 @@ final class QuickAccessOverlayController {
     func trim(_ item: QuickAccessItem) {
         guard let result = item.recordingResult else { return }
         trimHandler?(result)
+        remove(item)
+    }
+
+    /// Floats the capture as a pin; the card's job is done.
+    func pin(_ item: QuickAccessItem) {
+        guard let result = item.imageResult else { return }
+        pinHandler?(result)
         remove(item)
     }
 

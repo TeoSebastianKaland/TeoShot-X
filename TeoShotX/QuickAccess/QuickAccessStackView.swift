@@ -100,6 +100,9 @@ private struct QuickAccessCard: View {
                 barButton("Annotate", systemImage: "pencil.and.outline") {
                     controller.annotate(item)
                 }
+                barButton("Pin", systemImage: "pin") {
+                    controller.pin(item)
+                }
             }
             Spacer(minLength: 0)
             barButton("Dismiss", systemImage: "xmark") {
