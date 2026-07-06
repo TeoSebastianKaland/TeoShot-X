@@ -64,6 +64,11 @@ Later (M6, needs decision): cloud upload with shareable link.
   file format, undo/redo.
 - M3 Recording: video first, then GIF export; region/window/fullscreen; audio +
   webcam; clicks/keystrokes overlay.
+  - M3 DEBT (owner-approved deferral, 2026-07-06): clicks/keystrokes overlay was
+    not built in M3. It needs a CGEventTap plus an Input Monitoring TCC grant — a
+    new permission domain the owner must approve. TRIGGER: must be scoped as an
+    explicit slice during M4 planning; M3 does not count as fully closed until it
+    ships or the owner explicitly cuts it from scope.
 - M4 Precision + utility: freeze screen, self-timer, hide desktop icons, pin
   capture, OCR.
 - M5 Scrolling capture + history: stitching engine (hardest feature — isolate it),
