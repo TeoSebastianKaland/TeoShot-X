@@ -115,7 +115,7 @@ public final class RecordingSession {
         await source.stop()
         await micSource?.stop()
         do {
-            let summary = try await core.finish()
+            let summary = try await core.finish(at: now())
             state = .finished
             return RecordingResult(
                 url: outputURL,
@@ -274,14 +274,20 @@ final class RecordingWriterCore: @unchecked Sendable {
         return max(0, CMTimeGetSeconds(CMTimeSubtract(position, firstPTS)))
     }
 
-    func finish() async throws -> (duration: TimeInterval, frameCount: Int) {
-        let (finishingWriter, summary) = try prepareForFinish()
+    func finish(at time: CMTime) async throws -> (duration: TimeInterval, frameCount: Int) {
+        let (finishingWriter, summary) = try prepareForFinish(at: time)
         await finishingWriter.finishWriting()
         guard finishingWriter.status == .completed else { throw RecordingError.writerFailed }
         return summary
     }
 
-    private func prepareForFinish() throws -> (AVAssetWriter, (TimeInterval, Int)) {
+    /// The session ends at the retimed STOP time, not at the last frame:
+    /// SCK only delivers frames when pixels change, so a static screen's
+    /// last sample can be seconds old. endSession extends that final frame
+    /// to the stop boundary — the file's duration equals the elapsed the
+    /// menu displayed, by construction, and a static tail plays as a
+    /// frozen frame instead of vanishing.
+    private func prepareForFinish(at time: CMTime) throws -> (AVAssetWriter, (TimeInterval, Int)) {
         lock.lock()
         defer { lock.unlock() }
         guard let writer, let input, frameCount > 0, let firstPTS, let lastPTS else {
@@ -290,11 +296,14 @@ final class RecordingWriterCore: @unchecked Sendable {
         input.markAsFinished()
         systemAudioInput?.markAsFinished()
         micInput?.markAsFinished()
-        var span = CMTimeSubtract(lastPTS, firstPTS)
+        var lastSampleEnd = lastPTS
         if lastDuration.isValid && lastDuration != .zero {
-            span = CMTimeAdd(span, lastDuration)
+            lastSampleEnd = CMTimeAdd(lastSampleEnd, lastDuration)
         }
-        return (writer, (CMTimeGetSeconds(span), frameCount))
+        // Never end before the last appended sample; that would truncate it.
+        let end = CMTimeMaximum(retimer.outputPosition(for: time), lastSampleEnd)
+        writer.endSession(atSourceTime: end)
+        return (writer, (CMTimeGetSeconds(CMTimeSubtract(end, firstPTS)), frameCount))
     }
 
     func cancel() {

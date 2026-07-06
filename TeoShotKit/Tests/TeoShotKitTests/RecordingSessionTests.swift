@@ -288,12 +288,14 @@ struct RecordingSessionTests {
 
     @Test func producesAPlayableFileFromFakeFrames() async throws {
         let source = FakeFrameSource()
-        let session = makeSession(source: source)
+        let clockBox = ClockBox()
+        let session = makeSession(source: source, clock: { clockBox.now })
         try await session.start()
 
         for index in 0..<30 {
             source.push(makeVideoFrame(index: index, at: Double(index) / 30))
         }
+        clockBox.now = CMTime(seconds: 1.0, preferredTimescale: 600)
         let result = try await session.stop()
         defer { try? FileManager.default.removeItem(at: result.url) }
 
@@ -397,7 +399,10 @@ struct RecordingSessionTests {
 
     @Test func systemAudioAddsANonSilentTrack() async throws {
         let source = FakeFrameSource()
-        let session = RecordingSession(source: source, includesSystemAudio: true)
+        let clockBox = ClockBox()
+        let session = RecordingSession(
+            source: source, includesSystemAudio: true, now: { clockBox.now }
+        )
         try await session.start()
 
         var audioIndex = 0
@@ -410,6 +415,7 @@ struct RecordingSessionTests {
                 audioIndex += 4410
             }
         }
+        clockBox.now = CMTime(seconds: 1.0, preferredTimescale: 600)
         let result = try await session.stop()
         defer { try? FileManager.default.removeItem(at: result.url) }
 
@@ -423,7 +429,10 @@ struct RecordingSessionTests {
     @Test func micAddsASecondAudioTrack() async throws {
         let source = FakeFrameSource()
         let mic = FakeMicSource()
-        let session = RecordingSession(source: source, includesSystemAudio: true, micSource: mic)
+        let clockBox = ClockBox()
+        let session = RecordingSession(
+            source: source, includesSystemAudio: true, micSource: mic, now: { clockBox.now }
+        )
         try await session.start()
         #expect(mic.started)
 
@@ -443,6 +452,7 @@ struct RecordingSessionTests {
                 micIndex += 4800
             }
         }
+        clockBox.now = CMTime(seconds: 1.0, preferredTimescale: 600)
         let result = try await session.stop()
         defer { try? FileManager.default.removeItem(at: result.url) }
 
@@ -499,7 +509,10 @@ struct RecordingSessionTests {
         let source = FakeFrameSource()
         let mic = FakeMicSource()
         mic.startError = MicrophoneError.notAuthorized
-        let session = RecordingSession(source: source, includesSystemAudio: true, micSource: mic)
+        let clockBox = ClockBox()
+        let session = RecordingSession(
+            source: source, includesSystemAudio: true, micSource: mic, now: { clockBox.now }
+        )
 
         // A mic that can't start must not fail the whole recording.
         try await session.start()
@@ -514,6 +527,7 @@ struct RecordingSessionTests {
                 audioIndex += 4410
             }
         }
+        clockBox.now = CMTime(seconds: 1.0, preferredTimescale: 600)
         let result = try await session.stop()
         defer { try? FileManager.default.removeItem(at: result.url) }
 
@@ -522,9 +536,37 @@ struct RecordingSessionTests {
                 "a failed mic must leave only the system-audio track, not an empty one")
     }
 
+    @Test func staticContentExtendsToStopTime() async throws {
+        // SCK stops delivering frames when nothing on screen changes. The
+        // file must still span until stop — a frozen tail, not a missing
+        // one — and match the elapsed the menu displayed. (Regression: the
+        // elapsed/duration assert crashed on static-content recordings.)
+        let source = FakeFrameSource()
+        let clockBox = ClockBox()
+        let session = makeSession(source: source, clock: { clockBox.now })
+        try await session.start()
+
+        for index in 0..<3 {
+            source.push(makeVideoFrame(index: index, at: Double(index) / 30))
+        }
+        // Screen goes static: no more frames, clock runs 5s.
+        clockBox.now = CMTime(seconds: 5.0, preferredTimescale: 600)
+        let displayed = session.elapsed
+        let result = try await session.stop()
+        defer { try? FileManager.default.removeItem(at: result.url) }
+
+        #expect(abs(result.duration - 5.0) < 0.05)
+        #expect(abs(displayed - result.duration) < 1.0 / 30)
+        let asset = AVURLAsset(url: result.url)
+        let duration = try await asset.load(.duration)
+        #expect(abs(CMTimeGetSeconds(duration) - 5.0) < 0.2,
+                "the movie itself must span the static tail")
+    }
+
     @Test func fileGrowsOnDiskDuringTheSession() async throws {
         let source = FakeFrameSource()
-        let session = makeSession(source: source)
+        let clockBox = ClockBox()
+        let session = makeSession(source: source, clock: { clockBox.now })
         try await session.start()
 
         func fileSize() -> Int {
@@ -546,6 +588,7 @@ struct RecordingSessionTests {
         for index in 90..<180 {
             source.push(makeVideoFrame(index: index, at: Double(index) / 30, width: 640, height: 400))
         }
+        clockBox.now = CMTime(seconds: 6.0, preferredTimescale: 600)
         let result = try await session.stop()
         defer { try? FileManager.default.removeItem(at: result.url) }
         #expect(fileSize() > midSize, "more frames must mean more bytes")
