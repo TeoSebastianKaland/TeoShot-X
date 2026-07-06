@@ -13,6 +13,7 @@ struct StatusMenu: View {
     var captureFullscreen: () -> Void
     var captureAreaWithTimer: (Int) -> Void
     var captureFullscreenWithTimer: (Int) -> Void
+    var captureText: () -> Void
     var recordRegion: () -> Void
     var recordFullscreen: () -> Void
     var openProject: () -> Void

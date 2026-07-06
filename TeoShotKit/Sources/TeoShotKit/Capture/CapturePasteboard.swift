@@ -14,4 +14,15 @@ public enum CapturePasteboard {
         pasteboard.clearContents()
         return pasteboard.writeObjects([image])
     }
+
+    /// OCR delivery: recognized text straight to the pasteboard.
+    @discardableResult
+    @MainActor
+    public static func write(
+        text: String,
+        to pasteboard: NSPasteboard = .general
+    ) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
+    }
 }

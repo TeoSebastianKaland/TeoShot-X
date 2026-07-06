@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             + (countdown?.windowID.map { [$0] } ?? [])
     }
     private var countdown: CountdownHUDController?
+    private let toast = ToastController()
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
@@ -48,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeys.setHandler(for: .recordScreen) { [weak self] in
             self?.recordScreenHotkey()
+        }
+        hotkeys.setHandler(for: .captureText) { [weak self] in
+            self?.captureText()
         }
         hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
@@ -320,6 +324,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             log.info("self-timer cancelled")
         }
         return fired
+    }
+
+    /// OCR: select an area, recognize on-device, text to clipboard, toast
+    /// confirms. The capture itself never lands in the Quick Access stack —
+    /// the product of this action is text, not an image.
+    func captureText() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard areaSelection == nil, windowPick == nil else { return }
+        let controller = AreaSelectionController()
+        areaSelection = controller
+
+        Task {
+            var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
+            for screen in NSScreen.screens {
+                guard let displayID = screen.displayID else { continue }
+                if let shot = try? await captureEngine.perform(FullscreenCapture(
+                    displayID: displayID,
+                    excludedWindowIDs: stillCaptureExclusions
+                )) {
+                    backdrops[displayID] = shot
+                }
+            }
+            controller.begin(backdrops: backdrops) { [weak self] outcome in
+                guard let self else { return }
+                controller.teardown()
+                self.areaSelection = nil
+                guard case .selected(let selection) = outcome else { return }
+                Task {
+                    do {
+                        let result = try await self.captureEngine.perform(AreaCapture(
+                            displayID: selection.displayID,
+                            sourceRect: selection.sourceRect,
+                            excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions
+                        ))
+                        let lines = try await TextRecognizer.recognize(in: result.image)
+                        let text = TextRecognizer.joinedText(lines)
+                        if text.isEmpty {
+                            self.toast.show(icon: "text.magnifyingglass", message: "No text found")
+                        } else {
+                            CapturePasteboard.write(text: text)
+                            self.toast.show(
+                                icon: "checkmark.circle.fill",
+                                message: "Copied \(text.count) characters"
+                            )
+                        }
+                        self.log.info("ocr: \(lines.count) lines, \(text.count) characters")
+                    } catch {
+                        self.log.error("capture text failed: \(error)")
+                        self.toast.show(icon: "exclamationmark.triangle", message: "Text capture failed")
+                    }
+                }
+            }
+        }
     }
 
     /// ⌥⇧6 toggles: starts region selection when idle, stops the active
