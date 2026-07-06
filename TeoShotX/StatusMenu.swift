@@ -11,9 +11,14 @@ struct StatusMenu: View {
     var captureArea: () -> Void
     var captureWindow: () -> Void
     var captureFullscreen: () -> Void
+    var captureAreaWithTimer: (Int) -> Void
+    var captureFullscreenWithTimer: (Int) -> Void
     var recordRegion: () -> Void
     var recordFullscreen: () -> Void
     var openProject: () -> Void
+
+    /// Self-timer choices, seconds.
+    private let timerDelays = [3, 5, 10]
 
     @Environment(\.openSettings) private var openSettings
 
@@ -41,6 +46,16 @@ struct StatusMenu: View {
         .disabled(!permissions.screenRecordingGranted)
         Button("Capture Fullscreen", systemImage: "display") {
             captureFullscreen()
+        }
+        .disabled(!permissions.screenRecordingGranted)
+        Menu("Capture with Timer", systemImage: "timer") {
+            ForEach(timerDelays, id: \.self) { seconds in
+                Button("Area in \(seconds) s") { captureAreaWithTimer(seconds) }
+            }
+            Divider()
+            ForEach(timerDelays, id: \.self) { seconds in
+                Button("Fullscreen in \(seconds) s") { captureFullscreenWithTimer(seconds) }
+            }
         }
         .disabled(!permissions.screenRecordingGranted)
         if recording.isRecording {

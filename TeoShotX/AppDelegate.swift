@@ -16,12 +16,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var pins = PinsController(settings: settings)
     private(set) lazy var recording = RecordingController(menuBar: menuBarState, webcam: webcamOverlay)
 
-    /// App-owned chrome stills must never show: the webcam bubble and every
-    /// pinned capture. Recording streams deliberately do NOT use this —
-    /// bubbles and pins are on screen to be recorded.
+    /// App-owned chrome stills must never show: the webcam bubble, every
+    /// pinned capture, and a live countdown HUD. Recording streams
+    /// deliberately do NOT use this — bubbles and pins are on screen to be
+    /// recorded.
     private var stillCaptureExclusions: [CGWindowID] {
-        (webcamOverlay.windowID.map { [$0] } ?? []) + pins.windowIDs
+        (webcamOverlay.windowID.map { [$0] } ?? [])
+            + pins.windowIDs
+            + (countdown?.windowID.map { [$0] } ?? [])
     }
+    private var countdown: CountdownHUDController?
 
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "capture")
 
@@ -239,6 +243,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// Self-timer fullscreen: countdown first, then the normal capture.
+    func captureFullscreenWithTimer(seconds: Int) {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard countdown == nil else { return }
+        Task {
+            guard await runCountdown(seconds: seconds) else { return }
+            captureFullscreen()
+        }
+    }
+
+    /// Self-timer area: select the region FIRST (that's the setup step the
+    /// timer exists for), then count down, then capture that region live.
+    /// Freeze mode is deliberately ignored here — the timer's whole point
+    /// is capturing the screen's FUTURE state.
+    func captureAreaWithTimer(seconds: Int) {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard areaSelection == nil, windowPick == nil, countdown == nil else { return }
+        let controller = AreaSelectionController()
+        areaSelection = controller
+
+        Task {
+            var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
+            for screen in NSScreen.screens {
+                guard let displayID = screen.displayID else { continue }
+                if let shot = try? await captureEngine.perform(FullscreenCapture(
+                    displayID: displayID,
+                    excludedWindowIDs: stillCaptureExclusions
+                )) {
+                    backdrops[displayID] = shot
+                }
+            }
+            controller.begin(backdrops: backdrops) { [weak self] outcome in
+                guard let self else { return }
+                controller.teardown()
+                self.areaSelection = nil
+                guard case .selected(let selection) = outcome else { return }
+                Task {
+                    guard await self.runCountdown(seconds: seconds) else { return }
+                    do {
+                        let result = try await self.captureEngine.perform(AreaCapture(
+                            displayID: selection.displayID,
+                            sourceRect: selection.sourceRect,
+                            excludedWindowIDs: self.stillCaptureExclusions
+                        ))
+                        self.deliver(result)
+                    } catch {
+                        self.log.error("timed area capture failed: \(error)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// One countdown at a time; the HUD tears itself down before this
+    /// returns, so the capture that follows sees a clean screen.
+    private func runCountdown(seconds: Int) async -> Bool {
+        let hud = CountdownHUDController(seconds: seconds)
+        countdown = hud
+        let fired = await hud.run()
+        countdown = nil
+        if !fired {
+            log.info("self-timer cancelled")
+        }
+        return fired
     }
 
     /// ⌥⇧6 toggles: starts region selection when idle, stops the active

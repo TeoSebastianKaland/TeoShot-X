@@ -27,6 +27,8 @@ struct TeoShotXApp: App {
                 captureArea: { appDelegate.captureArea() },
                 captureWindow: { appDelegate.captureWindow() },
                 captureFullscreen: { appDelegate.captureFullscreen() },
+                captureAreaWithTimer: { appDelegate.captureAreaWithTimer(seconds: $0) },
+                captureFullscreenWithTimer: { appDelegate.captureFullscreenWithTimer(seconds: $0) },
                 recordRegion: { appDelegate.beginRegionRecording() },
                 recordFullscreen: { appDelegate.beginFullscreenRecording() },
                 openProject: { appDelegate.openProject() }
