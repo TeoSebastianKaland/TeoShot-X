@@ -21,6 +21,7 @@ struct SettingsStoreTests {
         #expect(store.retinaScaling == .native)
         #expect(store.windowCaptureIncludesShadow == true)
         #expect(store.freezesScreenDuringAreaSelection == false)
+        #expect(store.hidesDesktopIconsDuringCapture == false)
         #expect(store.recordsSystemAudio == true)
         #expect(store.recordsMicrophone == false)
         #expect(store.launchAtLogin == false)

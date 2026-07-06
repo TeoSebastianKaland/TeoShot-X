@@ -54,6 +54,12 @@ public final class SettingsStore {
         didSet { defaults.set(freezesScreenDuringAreaSelection, forKey: Key.freezeAreaSelection) }
     }
 
+    /// Hide Finder's desktop icons in captures and recordings — clean
+    /// wallpaper without cleaning the actual desktop.
+    public var hidesDesktopIconsDuringCapture: Bool {
+        didSet { defaults.set(hidesDesktopIconsDuringCapture, forKey: Key.hideDesktopIcons) }
+    }
+
     /// Whether recordings capture system (application) audio. Default on:
     /// a screen recording of something making sound is usually meant to
     /// keep that sound.
@@ -130,6 +136,8 @@ public final class SettingsStore {
             defaults.object(forKey: Key.windowCaptureShadow) as? Bool ?? true
         freezesScreenDuringAreaSelection =
             defaults.object(forKey: Key.freezeAreaSelection) as? Bool ?? false
+        hidesDesktopIconsDuringCapture =
+            defaults.object(forKey: Key.hideDesktopIcons) as? Bool ?? false
         recordsSystemAudio =
             defaults.object(forKey: Key.recordsSystemAudio) as? Bool ?? true
         recordsMicrophone =
@@ -166,6 +174,7 @@ public final class SettingsStore {
         static let retinaScaling = "settings.retinaScaling"
         static let windowCaptureShadow = "settings.windowCaptureShadow"
         static let freezeAreaSelection = "settings.freezeAreaSelection"
+        static let hideDesktopIcons = "settings.hideDesktopIcons"
         static let recordsSystemAudio = "settings.recordsSystemAudio"
         static let recordsMicrophone = "settings.recordsMicrophone"
         static let showsWebcamOverlay = "settings.showsWebcamOverlay"

@@ -12,15 +12,18 @@ public struct AreaCapture: Capturable {
     /// Display-local, top-left origin, in points.
     private let sourceRect: CGRect
     private let excludedWindowIDs: [CGWindowID]
+    private let hidesDesktopIcons: Bool
 
     public init(
         displayID: CGDirectDisplayID,
         sourceRect: CGRect,
-        excludedWindowIDs: [CGWindowID] = []
+        excludedWindowIDs: [CGWindowID] = [],
+        hidesDesktopIcons: Bool = false
     ) {
         self.displayID = displayID
         self.sourceRect = sourceRect
         self.excludedWindowIDs = excludedWindowIDs
+        self.hidesDesktopIcons = hidesDesktopIcons
     }
 
     public func capture() async throws -> CaptureResult {
@@ -30,7 +33,12 @@ public struct AreaCapture: Capturable {
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
             throw CaptureError.noDisplayFound
         }
-        let excluded = content.windows.filter { excludedWindowIDs.contains($0.windowID) }
+        let excluded = content.windows.filter {
+            excludedWindowIDs.contains($0.windowID)
+                || (hidesDesktopIcons && DesktopIconWindows.isDesktopIconWindow(
+                    ownerBundleID: $0.owningApplication?.bundleIdentifier,
+                    windowLayer: $0.windowLayer))
+        }
         let filter = SCContentFilter(display: display, excludingWindows: excluded)
         let scale = CGFloat(filter.pointPixelScale)
 

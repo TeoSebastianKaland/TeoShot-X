@@ -9,11 +9,17 @@ public struct FullscreenCapture: Capturable {
 
     private let displayID: CGDirectDisplayID?
     private let excludedWindowIDs: [CGWindowID]
+    private let hidesDesktopIcons: Bool
 
     /// - Parameter displayID: display to capture; `nil` means the main display.
-    public init(displayID: CGDirectDisplayID? = nil, excludedWindowIDs: [CGWindowID] = []) {
+    public init(
+        displayID: CGDirectDisplayID? = nil,
+        excludedWindowIDs: [CGWindowID] = [],
+        hidesDesktopIcons: Bool = false
+    ) {
         self.displayID = displayID
         self.excludedWindowIDs = excludedWindowIDs
+        self.hidesDesktopIcons = hidesDesktopIcons
     }
 
     public func capture() async throws -> CaptureResult {
@@ -27,7 +33,12 @@ public struct FullscreenCapture: Capturable {
             throw CaptureError.noDisplayFound
         }
 
-        let excluded = content.windows.filter { excludedWindowIDs.contains($0.windowID) }
+        let excluded = content.windows.filter {
+            excludedWindowIDs.contains($0.windowID)
+                || (hidesDesktopIcons && DesktopIconWindows.isDesktopIconWindow(
+                    ownerBundleID: $0.owningApplication?.bundleIdentifier,
+                    windowLayer: $0.windowLayer))
+        }
         let filter = SCContentFilter(display: display, excludingWindows: excluded)
         let scale = CGFloat(filter.pointPixelScale)
 

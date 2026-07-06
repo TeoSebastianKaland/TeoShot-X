@@ -129,7 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 let result = try await captureEngine.perform(FullscreenCapture(
                     displayID: screen?.displayID,
-                    excludedWindowIDs: stillCaptureExclusions
+                    excludedWindowIDs: stillCaptureExclusions,
+                    hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
                 ))
                 deliver(result)
             } catch {
@@ -202,7 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let displayID = screen.displayID else { continue }
                 if let shot = try? await captureEngine.perform(FullscreenCapture(
                     displayID: displayID,
-                    excludedWindowIDs: stillCaptureExclusions
+                    excludedWindowIDs: stillCaptureExclusions,
+                    hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
                 )) {
                     backdrops[displayID] = shot
                 }
@@ -232,7 +234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             capturer = AreaCapture(
                                 displayID: selection.displayID,
                                 sourceRect: selection.sourceRect,
-                                excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions
+                                excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions,
+                                hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture
                             )
                         }
                         let result = try await self.captureEngine.perform(capturer)
@@ -277,7 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let displayID = screen.displayID else { continue }
                 if let shot = try? await captureEngine.perform(FullscreenCapture(
                     displayID: displayID,
-                    excludedWindowIDs: stillCaptureExclusions
+                    excludedWindowIDs: stillCaptureExclusions,
+                    hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
                 )) {
                     backdrops[displayID] = shot
                 }
@@ -293,7 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         let result = try await self.captureEngine.perform(AreaCapture(
                             displayID: selection.displayID,
                             sourceRect: selection.sourceRect,
-                            excludedWindowIDs: self.stillCaptureExclusions
+                            excludedWindowIDs: self.stillCaptureExclusions,
+                            hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture
                         ))
                         self.deliver(result)
                     } catch {
@@ -363,7 +368,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         excludedWindowIDs: selection.excludedWindowIDs,
                         systemAudio: audio.systemAudio,
                         microphone: audio.microphone,
-                        showWebcam: self.settings.showsWebcamOverlay
+                        showWebcam: self.settings.showsWebcamOverlay,
+                        hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture
                     )
                 }
             }
@@ -388,7 +394,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 target: .display(displayID),
                 systemAudio: audio.systemAudio,
                 microphone: audio.microphone,
-                showWebcam: settings.showsWebcamOverlay
+                showWebcam: settings.showsWebcamOverlay,
+                hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
             )
         }
     }

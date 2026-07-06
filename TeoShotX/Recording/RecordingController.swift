@@ -40,13 +40,15 @@ final class RecordingController {
         excludedWindowIDs: [CGWindowID] = [],
         systemAudio: Bool = false,
         microphone: Bool = false,
-        showWebcam: Bool = false
+        showWebcam: Bool = false,
+        hidesDesktopIcons: Bool = false
     ) async {
         guard session == nil else { return }
         let frameSource = SCStreamFrameSource(
             target: target,
             capturesSystemAudio: systemAudio,
-            excludedWindowIDs: excludedWindowIDs
+            excludedWindowIDs: excludedWindowIDs,
+            hidesDesktopIcons: hidesDesktopIcons
         )
         let micSource = microphone ? AVCaptureMicrophoneSource() : nil
         let session = RecordingSession(

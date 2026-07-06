@@ -24,6 +24,7 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
     private let framesPerSecond: Int
     private let capturesSystemAudio: Bool
     private let excludedWindowIDs: [CGWindowID]
+    private let hidesDesktopIcons: Bool
     private var stream: SCStream?
     private let outputQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.frames")
     private let audioQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.audio")
@@ -32,12 +33,14 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
         target: RecordingTarget,
         framesPerSecond: Int = 30,
         capturesSystemAudio: Bool = false,
-        excludedWindowIDs: [CGWindowID] = []
+        excludedWindowIDs: [CGWindowID] = [],
+        hidesDesktopIcons: Bool = false
     ) {
         self.target = target
         self.framesPerSecond = framesPerSecond
         self.capturesSystemAudio = capturesSystemAudio
         self.excludedWindowIDs = excludedWindowIDs
+        self.hidesDesktopIcons = hidesDesktopIcons
     }
 
     public func start() async throws {
@@ -58,7 +61,12 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                 throw CaptureError.noDisplayFound
             }
-            let excluded = content.windows.filter { excludedWindowIDs.contains($0.windowID) }
+            let excluded = content.windows.filter {
+                excludedWindowIDs.contains($0.windowID)
+                    || (hidesDesktopIcons && DesktopIconWindows.isDesktopIconWindow(
+                        ownerBundleID: $0.owningApplication?.bundleIdentifier,
+                        windowLayer: $0.windowLayer))
+            }
             filter = SCContentFilter(display: display, excludingWindows: excluded)
             let scale = CGFloat(filter.pointPixelScale)
             if case .region(_, let rect) = target {
