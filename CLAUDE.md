@@ -71,6 +71,11 @@ Later (M6, needs decision): cloud upload with shareable link.
     ships or the owner explicitly cuts it from scope.
 - M4 Precision + utility: freeze screen, self-timer, hide desktop icons, pin
   capture, OCR.
+  - M4 DEBT (logged 2026-07-06): rare per-process Vision hiccup — one app
+    instance returned 0 OCR lines on text-rich captures twice, unreproducible
+    after relaunch (6/6 later runs fine). Remedy today: the "No text found"
+    toast + user retry. TRIGGER: investigate (retry-once fallback, or fast-
+    level rerun) if OCR-empty reports cluster.
 - M5 Scrolling capture + history: stitching engine (hardest feature — isolate it),
   SwiftData history with retention + filtering.
 - M6 Cloud sharing (design doc first, needs owner approval on backend).

@@ -49,6 +49,14 @@ struct CaptureSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Recording Overlays") {
+                Toggle("Show mouse clicks", isOn: $settings.showsClickRipples)
+                Toggle("Show keystrokes", isOn: $settings.showsKeystrokeOverlay)
+                Text("Overlays need Input Monitoring access, asked for on the first recording; a fresh grant takes effect after relaunching TeoShot X.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Webcam Bubble") {
                 Toggle("Show webcam while recording", isOn: $settings.showsWebcamOverlay)
                 Picker("Shape", selection: $settings.webcamShape) {

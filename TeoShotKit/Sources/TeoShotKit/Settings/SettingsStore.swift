@@ -74,6 +74,18 @@ public final class SettingsStore {
         didSet { defaults.set(recordsMicrophone, forKey: Key.recordsMicrophone) }
     }
 
+    /// Recording overlay: expanding ripple at each mouse click. Default
+    /// off; enabling either overlay triggers the one-time Input Monitoring
+    /// TCC prompt on the next recording.
+    public var showsClickRipples: Bool {
+        didSet { defaults.set(showsClickRipples, forKey: Key.showsClickRipples) }
+    }
+
+    /// Recording overlay: a HUD capsule showing the latest keystroke chord.
+    public var showsKeystrokeOverlay: Bool {
+        didSet { defaults.set(showsKeystrokeOverlay, forKey: Key.showsKeystrokeOverlay) }
+    }
+
     /// Whether recordings show the on-screen webcam bubble. Default off;
     /// enabling it triggers the one-time camera TCC prompt on the next
     /// recording.
@@ -142,6 +154,10 @@ public final class SettingsStore {
             defaults.object(forKey: Key.recordsSystemAudio) as? Bool ?? true
         recordsMicrophone =
             defaults.object(forKey: Key.recordsMicrophone) as? Bool ?? false
+        showsClickRipples =
+            defaults.object(forKey: Key.showsClickRipples) as? Bool ?? false
+        showsKeystrokeOverlay =
+            defaults.object(forKey: Key.showsKeystrokeOverlay) as? Bool ?? false
         showsWebcamOverlay =
             defaults.object(forKey: Key.showsWebcamOverlay) as? Bool ?? false
         webcamShape = defaults.string(forKey: Key.webcamShape)
@@ -177,6 +193,8 @@ public final class SettingsStore {
         static let hideDesktopIcons = "settings.hideDesktopIcons"
         static let recordsSystemAudio = "settings.recordsSystemAudio"
         static let recordsMicrophone = "settings.recordsMicrophone"
+        static let showsClickRipples = "settings.showsClickRipples"
+        static let showsKeystrokeOverlay = "settings.showsKeystrokeOverlay"
         static let showsWebcamOverlay = "settings.showsWebcamOverlay"
         static let webcamShape = "settings.webcamShape"
         static let webcamSize = "settings.webcamSize"

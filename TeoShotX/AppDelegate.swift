@@ -14,7 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var quickAccess = QuickAccessOverlayController(settings: settings)
     private(set) lazy var webcamOverlay = WebcamOverlayController(settings: settings)
     private(set) lazy var pins = PinsController(settings: settings)
-    private(set) lazy var recording = RecordingController(menuBar: menuBarState, webcam: webcamOverlay)
+    private(set) lazy var inputOverlay = InputOverlayController()
+    private(set) lazy var recording = RecordingController(
+        menuBar: menuBarState, webcam: webcamOverlay, inputOverlay: inputOverlay
+    )
 
     /// App-owned chrome stills must never show: the webcam bubble, every
     /// pinned capture, and a live countdown HUD. Recording streams
@@ -23,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stillCaptureExclusions: [CGWindowID] {
         (webcamOverlay.windowID.map { [$0] } ?? [])
             + pins.windowIDs
+            + inputOverlay.windowIDs
             + (countdown?.windowID.map { [$0] } ?? [])
     }
     private var countdown: CountdownHUDController?
@@ -429,7 +433,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         systemAudio: audio.systemAudio,
                         microphone: audio.microphone,
                         showWebcam: self.settings.showsWebcamOverlay,
-                        hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture
+                        hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture,
+                        showClicks: self.settings.showsClickRipples,
+                        showKeystrokes: self.settings.showsKeystrokeOverlay
                     )
                 }
             }
@@ -455,7 +461,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 systemAudio: audio.systemAudio,
                 microphone: audio.microphone,
                 showWebcam: settings.showsWebcamOverlay,
-                hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
+                hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture,
+                showClicks: settings.showsClickRipples,
+                showKeystrokes: settings.showsKeystrokeOverlay
             )
         }
     }
