@@ -203,7 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     backdrops[displayID] = shot
                 }
             }
-            controller.begin(backdrops: backdrops) { [weak self] outcome in
+            let frozen = self.settings.freezesScreenDuringAreaSelection
+            controller.begin(backdrops: backdrops, frozen: frozen) { [weak self] outcome in
                 guard let self else { return }
                 guard case .selected(let selection) = outcome else {
                     self.areaSelection = nil
@@ -215,11 +216,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.areaSelection = nil
                     }
                     do {
-                        let result = try await self.captureEngine.perform(AreaCapture(
-                            displayID: selection.displayID,
-                            sourceRect: selection.sourceRect,
-                            excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions
-                        ))
+                        // Frozen mode crops the backdrop the user was
+                        // actually looking at; a missing backdrop (per-
+                        // display capture failed) falls back to live.
+                        let capturer: any Capturable
+                        if frozen, let backdrop = backdrops[selection.displayID] {
+                            capturer = FrozenAreaCapture(
+                                source: backdrop, sourceRect: selection.sourceRect
+                            )
+                        } else {
+                            capturer = AreaCapture(
+                                displayID: selection.displayID,
+                                sourceRect: selection.sourceRect,
+                                excludedWindowIDs: selection.excludedWindowIDs + self.stillCaptureExclusions
+                            )
+                        }
+                        let result = try await self.captureEngine.perform(capturer)
                         self.deliver(result)
                     } catch {
                         self.log.error("area capture failed: \(error)")

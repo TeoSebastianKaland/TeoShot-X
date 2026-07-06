@@ -12,4 +12,6 @@ public enum CaptureError: Error, Equatable, Sendable {
     case noDisplayFound
     /// The picked window closed between pick and capture.
     case windowNotFound
+    /// A frozen-area selection fell entirely outside the backdrop bitmap.
+    case invalidCropRect
 }

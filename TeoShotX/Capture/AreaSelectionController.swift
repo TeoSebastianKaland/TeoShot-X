@@ -28,6 +28,7 @@ final class AreaSelectionController {
 
     func begin(
         backdrops: [CGDirectDisplayID: CaptureResult],
+        frozen: Bool = false,
         completion: @escaping (Outcome) -> Void
     ) {
         guard !isActive else { return }
@@ -46,6 +47,7 @@ final class AreaSelectionController {
             let view = AreaSelectionView(
                 backdrop: backdrops[displayID]?.image,
                 displayScale: backdrops[displayID]?.scale ?? screen.backingScaleFactor,
+                frozen: frozen,
                 initialCursor: initialCursor,
                 onSelect: { [weak self] viewRect in
                     self?.finish(displayID: displayID, viewRect: viewRect)

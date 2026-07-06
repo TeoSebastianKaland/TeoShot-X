@@ -47,6 +47,13 @@ public final class SettingsStore {
         didSet { defaults.set(windowCaptureIncludesShadow, forKey: Key.windowCaptureShadow) }
     }
 
+    /// Freeze mode for area capture: the overlay shows the moment the
+    /// selection started and the result is cropped from that frozen frame,
+    /// so on-screen motion can't shift under the crosshair.
+    public var freezesScreenDuringAreaSelection: Bool {
+        didSet { defaults.set(freezesScreenDuringAreaSelection, forKey: Key.freezeAreaSelection) }
+    }
+
     /// Whether recordings capture system (application) audio. Default on:
     /// a screen recording of something making sound is usually meant to
     /// keep that sound.
@@ -121,6 +128,8 @@ public final class SettingsStore {
             .flatMap(RetinaScaling.init(rawValue:)) ?? .native
         windowCaptureIncludesShadow =
             defaults.object(forKey: Key.windowCaptureShadow) as? Bool ?? true
+        freezesScreenDuringAreaSelection =
+            defaults.object(forKey: Key.freezeAreaSelection) as? Bool ?? false
         recordsSystemAudio =
             defaults.object(forKey: Key.recordsSystemAudio) as? Bool ?? true
         recordsMicrophone =
@@ -156,6 +165,7 @@ public final class SettingsStore {
         static let imageFormat = "settings.imageFormat"
         static let retinaScaling = "settings.retinaScaling"
         static let windowCaptureShadow = "settings.windowCaptureShadow"
+        static let freezeAreaSelection = "settings.freezeAreaSelection"
         static let recordsSystemAudio = "settings.recordsSystemAudio"
         static let recordsMicrophone = "settings.recordsMicrophone"
         static let showsWebcamOverlay = "settings.showsWebcamOverlay"

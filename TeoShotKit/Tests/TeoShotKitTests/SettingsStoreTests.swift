@@ -20,6 +20,7 @@ struct SettingsStoreTests {
         #expect(store.imageFormat == .png)
         #expect(store.retinaScaling == .native)
         #expect(store.windowCaptureIncludesShadow == true)
+        #expect(store.freezesScreenDuringAreaSelection == false)
         #expect(store.recordsSystemAudio == true)
         #expect(store.recordsMicrophone == false)
         #expect(store.launchAtLogin == false)

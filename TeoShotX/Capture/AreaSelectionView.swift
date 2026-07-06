@@ -6,6 +6,10 @@ import TeoShotKit
 struct AreaSelectionView: View {
     let backdrop: CGImage?
     let displayScale: CGFloat
+    /// Freeze mode: the backdrop renders opaquely UNDER the dim layer, so
+    /// the user selects against the moment the overlay opened, not the
+    /// live screen behind it.
+    let frozen: Bool
     let initialCursor: CGPoint?
     let onSelect: (CGRect) -> Void
     let onCancel: () -> Void
@@ -24,6 +28,11 @@ struct AreaSelectionView: View {
             let cursor = dragCurrent ?? hover
 
             ZStack(alignment: .topLeading) {
+                if frozen, let backdrop {
+                    Image(decorative: backdrop, scale: displayScale)
+                        .resizable()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
                 DimShape(cutout: selection)
                     .fill(Color.black.opacity(0.28), style: FillStyle(eoFill: true))
 

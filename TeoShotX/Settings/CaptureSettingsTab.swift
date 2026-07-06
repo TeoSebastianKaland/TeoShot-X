@@ -37,6 +37,7 @@ struct CaptureSettingsTab: View {
                 }
 
                 Toggle("Window captures include shadow", isOn: $settings.windowCaptureIncludesShadow)
+                Toggle("Freeze screen during area selection", isOn: $settings.freezesScreenDuringAreaSelection)
             }
 
             Section("Recording Audio") {
