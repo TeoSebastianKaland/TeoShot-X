@@ -257,6 +257,85 @@ struct ScrollStitcherTests {
         #expect(result.joins == 0)
     }
 
+    @Test func subpixelStyleNoiseStillJoinsViaFuzzyPath() throws {
+        // Smooth scrolling re-renders glyphs at new subpixel phases: the
+        // same content comes back near-identical, not byte-identical.
+        let sourceHeight = 1000
+        let source = ScrollFixture.makeTallSource(width: width, height: sourceHeight)
+        let stitcher = ScrollStitcher()
+
+        try stitcher.append(ScrollFixture.slice(source, width: width, y: 0, frameHeight: frameHeight))
+
+        // Second viewport at y=260 (140 rows of true overlap), every pixel
+        // nudged ±2 — exact hashing must fail, fuzzy must find the seam.
+        let start = 260 * width * 4
+        var noisy = Array(source[start..<(start + frameHeight * width * 4)])
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        for i in stride(from: 0, to: noisy.count, by: 4) {
+            state ^= state << 13; state ^= state >> 7; state ^= state << 17
+            let delta = Int(state % 5) - 2
+            for c in 0..<3 {
+                noisy[i + c] = UInt8(max(0, min(255, Int(noisy[i + c]) + delta)))
+            }
+        }
+        let outcome = try stitcher.append(
+            ScrollFixture.image(from: noisy, width: width, height: frameHeight)
+        )
+
+        #expect(outcome == .joined(addedRows: 260),
+                "fuzzy fallback must find the 140-row overlap under noise")
+        let result = try stitcher.finish()
+        #expect(result.image.height == 660)
+        #expect(result.joins == 1)
+        #expect(result.gaps == 0)
+    }
+
+    @Test func periodicContentFuzzyJoinIsFlaggedNotSilent() throws {
+        // Pathologically periodic content (identical repeated visual rows
+        // with a 26-row pitch, plus faint per-pixel noise so exact hashing
+        // can't shortcut): local matching cannot know the true offset, so
+        // ANY fuzzy join here must be flagged ambiguous.
+        let sourceHeight = 1000
+        let width = self.width
+        var pixels = [UInt8](repeating: 0, count: width * sourceHeight * 4)
+        for y in 0..<sourceHeight {
+            let phase = y % 26
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                let dark = phase < 12 && x % 40 < 22
+                pixels[i] = dark ? 30 : 235
+                pixels[i + 1] = dark ? 32 : 235
+                pixels[i + 2] = dark ? 36 : 235
+                pixels[i + 3] = 255
+            }
+        }
+        var state: UInt64 = 0xDEADBEEFCAFE
+        func noisy(_ slice: [UInt8]) -> [UInt8] {
+            var out = slice
+            for i in stride(from: 0, to: out.count, by: 4) {
+                state ^= state << 13; state ^= state >> 7; state ^= state << 17
+                let delta = Int(state % 3) - 1
+                out[i] = UInt8(max(0, min(255, Int(out[i]) + delta)))
+            }
+            return out
+        }
+
+        let stitcher = ScrollStitcher()
+        let first = Array(pixels[0..<(frameHeight * width * 4)])
+        try stitcher.append(ScrollFixture.image(from: noisy(first), width: width, height: frameHeight))
+        let second = Array(pixels[(260 * width * 4)..<((260 + frameHeight) * width * 4)])
+        let outcome = try stitcher.append(
+            ScrollFixture.image(from: noisy(second), width: width, height: frameHeight)
+        )
+
+        switch outcome {
+        case .ambiguousJoin, .gapButtJoin, .duplicate:
+            break // all honest outcomes for unalignable content
+        case .joined, .startedCanvas:
+            Issue.record("periodic content must never yield a CONFIDENT join, got \(outcome)")
+        }
+    }
+
     @Test func memoryStaysCanvasPlusOneFrame() throws {
         let sourceHeight = 1000
         let source = ScrollFixture.makeTallSource(width: width, height: sourceHeight)

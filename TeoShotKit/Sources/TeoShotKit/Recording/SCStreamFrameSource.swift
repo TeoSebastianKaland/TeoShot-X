@@ -25,22 +25,31 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
     private let capturesSystemAudio: Bool
     private let excludedWindowIDs: [CGWindowID]
     private let hidesDesktopIcons: Bool
+    private let pixelFormat: OSType?
+    private let showsCursor: Bool
     private var stream: SCStream?
     private let outputQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.frames")
     private let audioQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.audio")
 
+    /// `pixelFormat`: nil keeps SCK's default (YCbCr — what the H.264
+    /// recording encoder wants); consumers that read pixels directly
+    /// (scroll stitching) request kCVPixelFormatType_32BGRA.
     public init(
         target: RecordingTarget,
         framesPerSecond: Int = 30,
         capturesSystemAudio: Bool = false,
         excludedWindowIDs: [CGWindowID] = [],
-        hidesDesktopIcons: Bool = false
+        hidesDesktopIcons: Bool = false,
+        pixelFormat: OSType? = nil,
+        showsCursor: Bool = true
     ) {
         self.target = target
         self.framesPerSecond = framesPerSecond
         self.capturesSystemAudio = capturesSystemAudio
         self.excludedWindowIDs = excludedWindowIDs
         self.hidesDesktopIcons = hidesDesktopIcons
+        self.pixelFormat = pixelFormat
+        self.showsCursor = showsCursor
     }
 
     public func start() async throws {
@@ -49,8 +58,14 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
         )
         let configuration = SCStreamConfiguration()
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(framesPerSecond))
-        configuration.showsCursor = true
+        // Recordings want the cursor; scroll stitching must NOT — a
+        // stationary cursor composited into moving content contaminates
+        // rows and defeats exact overlap matching.
+        configuration.showsCursor = showsCursor
         configuration.queueDepth = 6
+        if let pixelFormat {
+            configuration.pixelFormat = pixelFormat
+        }
         if capturesSystemAudio {
             configuration.capturesAudio = true
         }

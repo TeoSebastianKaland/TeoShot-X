@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var webcamOverlay = WebcamOverlayController(settings: settings)
     private(set) lazy var pins = PinsController(settings: settings)
     private(set) lazy var inputOverlay = InputOverlayController()
+    private(set) lazy var scrollCapture = ScrollCaptureController()
     private(set) lazy var recording = RecordingController(
         menuBar: menuBarState, webcam: webcamOverlay, inputOverlay: inputOverlay
     )
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         (webcamOverlay.windowID.map { [$0] } ?? [])
             + pins.windowIDs
             + inputOverlay.windowIDs
+            + (scrollCapture.windowID.map { [$0] } ?? [])
             + (countdown?.windowID.map { [$0] } ?? [])
     }
     private var countdown: CountdownHUDController?
@@ -57,6 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setHandler(for: .captureText) { [weak self] in
             self?.captureText()
         }
+        hotkeys.setHandler(for: .scrollCapture) { [weak self] in
+            self?.scrollCaptureToggle()
+        }
         hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
 
@@ -71,6 +76,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         quickAccess.pinHandler = { [weak self] result in
             self?.pins.pin(result)
+        }
+        scrollCapture.stillExclusions = { [weak self] in
+            self?.stillCaptureExclusions ?? []
+        }
+        scrollCapture.deliver = { [weak self] result, stitch in
+            guard let self else { return }
+            self.deliver(result)
+            if stitch.gaps > 0 || stitch.ambiguousJoins > 0 {
+                self.toast.show(
+                    icon: "exclamationmark.triangle",
+                    message: "Stitched with \(stitch.gaps + stitch.ambiguousJoins) uncertain seam(s)"
+                )
+            }
         }
 
         // Model init read the launch preflight; that's accurate at launch.
@@ -328,6 +346,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             log.info("self-timer cancelled")
         }
         return fired
+    }
+
+    /// Scrolling capture: ⌥⇧8 (or the menu) toggles the whole flow —
+    /// select region, scroll, press again (or the chip) to stitch.
+    func scrollCaptureToggle() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard scrollCapture.isActive || (areaSelection == nil && windowPick == nil) else { return }
+        scrollCapture.toggle { [weak self] in
+            guard let self else { return [:] }
+            var backdrops: [CGDirectDisplayID: CaptureResult] = [:]
+            for screen in NSScreen.screens {
+                guard let displayID = screen.displayID else { continue }
+                if let shot = try? await self.captureEngine.perform(FullscreenCapture(
+                    displayID: displayID,
+                    excludedWindowIDs: self.stillCaptureExclusions
+                )) {
+                    backdrops[displayID] = shot
+                }
+            }
+            return backdrops
+        }
     }
 
     /// OCR: select an area, recognize on-device, text to clipboard, toast

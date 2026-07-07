@@ -181,7 +181,7 @@ struct HotkeyRegistryTests {
     @Test func newActionsGainShippedDefaultsOnUpgrade() {
         // An M2-era store: only the original capture defaults applied.
         let store = InMemoryStore()
-        let newActions: Set<HotkeyActionID> = [.recordScreen, .captureText]
+        let newActions: Set<HotkeyActionID> = [.recordScreen, .captureText, .scrollCapture]
         let m2Defaults = HotkeyCombo.defaultBindings.filter { !newActions.contains($0.key) }
         let m2 = HotkeyRegistry(registrar: FakeRegistrar(), store: store)
         m2.applyDefaultBindings(m2Defaults)
@@ -194,6 +194,8 @@ struct HotkeyRegistryTests {
             == HotkeyCombo(keyCode: 22, modifiers: [.option, .shift])) // ⌥⇧6
         #expect(upgraded.bindings[.captureText]
             == HotkeyCombo(keyCode: 26, modifiers: [.option, .shift])) // ⌥⇧7
+        #expect(upgraded.bindings[.scrollCapture]
+            == HotkeyCombo(keyCode: 28, modifiers: [.option, .shift])) // ⌥⇧8
         for (action, combo) in m2Defaults {
             #expect(upgraded.bindings[action] == combo, "existing bindings must be untouched")
         }

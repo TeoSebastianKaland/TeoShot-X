@@ -11,6 +11,7 @@ struct HotkeySettingsTab: View {
                 recorderRow("Capture Window", action: .captureWindow)
                 recorderRow("Capture Fullscreen", action: .captureFullscreen)
                 recorderRow("Capture Text", action: .captureText)
+                recorderRow("Scrolling Capture", action: .scrollCapture)
             }
 
             Section("Recording") {

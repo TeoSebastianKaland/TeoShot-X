@@ -25,10 +25,24 @@ public struct StitchOptions: Equatable, Sendable {
     /// a join — tiny accidental matches on repeating content are worse
     /// than an honest butt-join.
     public var minimumOverlapRows: Int
+    /// Chunks per row for the tolerant signature (see fuzzy matching).
+    public var fuzzyBuckets: Int
+    /// Accept a fuzzy overlap when the mean per-bucket absolute distance
+    /// (0–255 luminance scale) stays at or below this. Smooth-scrolled
+    /// AppKit content re-renders glyphs at new subpixel phases, so real
+    /// scrolls are near-identical, not byte-identical.
+    public var fuzzyTolerance: Double
 
-    public init(insets: StitchInsets = .none, minimumOverlapRows: Int = 24) {
+    public init(
+        insets: StitchInsets = .none,
+        minimumOverlapRows: Int = 24,
+        fuzzyBuckets: Int = 16,
+        fuzzyTolerance: Double = 4
+    ) {
         self.insets = insets
         self.minimumOverlapRows = max(1, minimumOverlapRows)
+        self.fuzzyBuckets = max(4, fuzzyBuckets)
+        self.fuzzyTolerance = max(0, fuzzyTolerance)
     }
 }
 
@@ -89,6 +103,12 @@ public final class ScrollStitcher {
     private var canvas: [UInt8] = []
     /// One signature per canvas row, appended in lockstep with `canvas`.
     private var canvasRowHashes: [UInt64] = []
+    /// Tolerant per-row signature: `fuzzyBuckets` luminance means per row,
+    /// flattened. Drives the fuzzy fallback when exact hashing fails.
+    private var canvasRowReduced: [UInt16] = []
+    /// Per-row signal spread (max-min of its bucket means). Blank rows
+    /// carry no alignment information and must not vote in fuzzy matching.
+    private var canvasRowSpread: [UInt16] = []
     /// Reused for every incoming frame (allocated once per frame size).
     private var frameBuffer: [UInt8] = []
 
@@ -107,7 +127,9 @@ public final class ScrollStitcher {
     /// Bytes the stitcher retains between appends — the memory-model
     /// contract under test: canvas + one frame buffer, nothing per-append.
     var debugRetainedBytes: Int {
-        canvas.capacity + frameBuffer.capacity + canvasRowHashes.capacity * 8
+        canvas.capacity + frameBuffer.capacity
+            + canvasRowHashes.capacity * 8
+            + canvasRowReduced.capacity * 2 + canvasRowSpread.capacity * 2
     }
 
     public init(options: StitchOptions = StitchOptions()) {
@@ -133,16 +155,31 @@ public final class ScrollStitcher {
 
         try renderIntoFrameBuffer(frame)
         let rowHashes = frameRowHashes()
+        let rowReduced = frameRowReduced()
+        let rowSpread = Self.rowSpreads(of: rowReduced, buckets: options.fuzzyBuckets)
         framesAppended += 1
 
         if canvasRowHashes.isEmpty {
-            appendFrameRows(from: 0, rowHashes: rowHashes)
+            appendFrameRows(from: 0, rowHashes: rowHashes,
+                            rowReduced: rowReduced, rowSpread: rowSpread)
             return .startedCanvas
         }
 
-        guard let overlap = largestOverlap(frameRowHashes: rowHashes) else {
+        // Exact first (byte-identical content: duplicates, fixtures,
+        // integer-pixel scrolls), tolerant second (real smooth scrolls).
+        let overlap: Int
+        var confident = true
+        if let exact = largestOverlap(frameRowHashes: rowHashes) {
+            overlap = exact
+        } else if let fuzzy = fuzzyOverlap(
+            frameRowReduced: rowReduced, frameRowSpread: rowSpread
+        ) {
+            overlap = fuzzy.overlap
+            confident = fuzzy.confident
+        } else {
             gaps += 1
-            appendFrameRows(from: 0, rowHashes: rowHashes)
+            appendFrameRows(from: 0, rowHashes: rowHashes,
+                            rowReduced: rowReduced, rowSpread: rowSpread)
             return .gapButtJoin
         }
 
@@ -152,8 +189,9 @@ public final class ScrollStitcher {
         }
 
         let added = frameHeight - overlap
-        appendFrameRows(from: overlap, rowHashes: rowHashes)
-        if isLowTexture(rowHashes[0..<overlap]) {
+        appendFrameRows(from: overlap, rowHashes: rowHashes,
+                        rowReduced: rowReduced, rowSpread: rowSpread)
+        if !confident || isLowTexture(rowHashes[0..<overlap]) {
             ambiguousJoins += 1
             return .ambiguousJoin(addedRows: added)
         }
@@ -207,6 +245,71 @@ public final class ScrollStitcher {
         return nil
     }
 
+    /// Tolerant fallback: minimize the mean per-bucket absolute luminance
+    /// distance between the canvas tail and the frame prefix over all
+    /// candidate overlaps; accept the best if within tolerance. Ties in
+    /// quality resolve to the LARGER overlap (scan is largest-first with
+    /// strict improvement), keeping the conservative reading.
+    ///
+    /// PERIODIC content (repeated visual rows — table stripes, identical
+    /// list items) makes many offsets score almost equally: when a
+    /// competing offset ≥8 rows away comes within `ambiguityMargin` of the
+    /// best, the join is NOT confident and gets flagged upstream. Local
+    /// matching cannot truly align such content; the flag is the honest
+    /// part of the contract.
+    private func fuzzyOverlap(
+        frameRowReduced: [UInt16], frameRowSpread: [UInt16]
+    ) -> (overlap: Int, confident: Bool)? {
+        let buckets = options.fuzzyBuckets
+        let maxL = min(frameHeight, canvasRowHashes.count)
+        guard maxL >= options.minimumOverlapRows else { return nil }
+        let canvasRows = canvasRowHashes.count
+        let ambiguityMargin = 0.75
+        let signalThreshold: UInt16 = 8
+
+        var bestL = -1
+        var bestDistance = Double.greatestFiniteMagnitude
+        var distances = [Double](repeating: .greatestFiniteMagnitude,
+                                 count: maxL + 1)
+        var l = maxL
+        while l >= options.minimumOverlapRows {
+            // Only rows with signal (in EITHER side) vote: two blank rows
+            // agree about nothing; blank-vs-text is a real mismatch.
+            var total = 0
+            var informativeRows = 0
+            let canvasRowStart = canvasRows - l
+            for row in 0..<l {
+                let cSpread = canvasRowSpread[canvasRowStart + row]
+                let fSpread = frameRowSpread[row]
+                guard cSpread > signalThreshold || fSpread > signalThreshold else { continue }
+                informativeRows += 1
+                let cBase = (canvasRowStart + row) * buckets
+                let fBase = row * buckets
+                for b in 0..<buckets {
+                    total += abs(Int(canvasRowReduced[cBase + b]) - Int(frameRowReduced[fBase + b]))
+                }
+            }
+            // A candidate needs real signal mass to be considered at all.
+            if informativeRows >= max(6, l / 16) {
+                distances[l] = Double(total) / Double(informativeRows * buckets)
+                if distances[l] < bestDistance {
+                    bestDistance = distances[l]
+                    bestL = l
+                }
+            }
+            l -= 1
+        }
+        guard bestL >= 0, bestDistance <= options.fuzzyTolerance else { return nil }
+
+        // Competing quality at offsets far from the winner.
+        var competitor = Double.greatestFiniteMagnitude
+        for candidate in options.minimumOverlapRows...maxL where abs(candidate - bestL) >= 8 {
+            competitor = min(competitor, distances[candidate])
+        }
+        let confident = competitor - bestDistance > ambiguityMargin
+        return (bestL, confident)
+    }
+
     /// A matched overlap made of (near-)identical rows can align at many
     /// offsets equally well; fewer than 4 distinct signatures marks it.
     private func isLowTexture(_ overlapHashes: ArraySlice<UInt64>) -> Bool {
@@ -258,13 +361,63 @@ public final class ScrollStitcher {
         return hashes
     }
 
+    /// Per-row bucket means of luminance ((R+G+B)/3, 0–255), flattened.
+    private func frameRowReduced() -> [UInt16] {
+        let buckets = options.fuzzyBuckets
+        var reduced = [UInt16]()
+        reduced.reserveCapacity(frameHeight * buckets)
+        let chunk = max(1, width / buckets)
+        frameBuffer.withUnsafeBytes { raw in
+            let bytes = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
+            for row in 0..<frameHeight {
+                let rowStart = row * bytesPerRow
+                for b in 0..<buckets {
+                    let xStart = b * chunk
+                    let xEnd = b == buckets - 1 ? width : min(width, xStart + chunk)
+                    var sum = 0
+                    for x in xStart..<xEnd {
+                        let p = rowStart + x * 4
+                        sum += Int(bytes[p]) + Int(bytes[p + 1]) + Int(bytes[p + 2])
+                    }
+                    let count = max(1, xEnd - xStart) * 3
+                    reduced.append(UInt16(sum / count))
+                }
+            }
+        }
+        return reduced
+    }
+
     /// Copies frame rows [from, frameHeight) onto the canvas and extends
     /// the row-hash ledger in lockstep. Array append keeps growth
     /// amortized; capacity is the canvas, not the history.
-    private func appendFrameRows(from firstRow: Int, rowHashes: [UInt64]) {
+    private func appendFrameRows(
+        from firstRow: Int, rowHashes: [UInt64],
+        rowReduced: [UInt16], rowSpread: [UInt16]
+    ) {
         let byteStart = firstRow * bytesPerRow
         canvas.append(contentsOf: frameBuffer[byteStart...])
         canvasRowHashes.append(contentsOf: rowHashes[firstRow...])
+        canvasRowReduced.append(contentsOf: rowReduced[(firstRow * options.fuzzyBuckets)...])
+        canvasRowSpread.append(contentsOf: rowSpread[firstRow...])
+    }
+
+    /// Max-min of each row's bucket means: ~0 for blank rows, large for
+    /// rows crossed by glyphs or edges.
+    static func rowSpreads(of reduced: [UInt16], buckets: Int) -> [UInt16] {
+        let rows = reduced.count / buckets
+        var spreads = [UInt16]()
+        spreads.reserveCapacity(rows)
+        for row in 0..<rows {
+            var lo = UInt16.max
+            var hi = UInt16.min
+            for b in 0..<buckets {
+                let v = reduced[row * buckets + b]
+                lo = min(lo, v)
+                hi = max(hi, v)
+            }
+            spreads.append(hi - lo)
+        }
+        return spreads
     }
 
     private func fnv1a(_ pointer: UnsafeRawPointer, count: Int) -> UInt64 {

@@ -11,6 +11,7 @@ public extension HotkeyActionID {
     static let captureFullscreen = HotkeyActionID(rawValue: "captureFullscreen")
     static let recordScreen = HotkeyActionID(rawValue: "recordScreen")
     static let captureText = HotkeyActionID(rawValue: "captureText")
+    static let scrollCapture = HotkeyActionID(rawValue: "scrollCapture")
 }
 
 public extension HotkeyCombo {
@@ -23,6 +24,7 @@ public extension HotkeyCombo {
         .captureFullscreen: HotkeyCombo(keyCode: 20, modifiers: [.option, .shift]), // ⌥⇧3
         .recordScreen: HotkeyCombo(keyCode: 22, modifiers: [.option, .shift]), // ⌥⇧6
         .captureText: HotkeyCombo(keyCode: 26, modifiers: [.option, .shift]), // ⌥⇧7
+        .scrollCapture: HotkeyCombo(keyCode: 28, modifiers: [.option, .shift]), // ⌥⇧8
     ]
 
     /// Defaults that existed before configured-action tracking (M0). A
