@@ -93,6 +93,17 @@ Later (M6, needs decision): cloud upload with shareable link.
     with a concrete repro recipe (which panel, cursor path, what was clicked).
 - M6 Cloud sharing (design doc first, needs owner approval on backend).
 
+## Gotchas (learned the hard way)
+- Stale artifacts have caused wrong-target detours (2026-07-08: a July-4
+  binary from a since-deleted build/ dir ran instead of the current build and
+  produced phantom "regressions"; an orphan "TeoShot X/" folder opened in
+  Xcode instead of the real TeoShotX.xcodeproj). RULE: before chasing a
+  suspected regression, verify which bundle is actually running
+  (`ps -o lstart,comm -p $(pgrep -x TeoShotX)`) and which project is open.
+  The orphan "TeoShot X/" husk regenerates whenever Xcode opens the wrong
+  path — if it reappears, delete it, don't build it. Canonical debug build
+  lives in DerivedData, never a repo-root build/ dir.
+
 ## Process (non-negotiable)
 - GROUNDING FIRST: before proposing any plan for a milestone, read the actual
   current codebase and report what exists. Never plan from assumptions.

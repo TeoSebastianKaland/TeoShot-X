@@ -17,5 +17,7 @@ xcuserdata/
 *.dSYM.zip
 *.dSYM
 
-# Xcode-recreated leftover template (deleted; authoritative project is at repo root)
+# Xcode-recreated husk: regenerates when Xcode opens the wrong path (no
+# pbxproj inside — not buildable). Authoritative project: TeoShotX.xcodeproj
+# at repo root. If this reappears, delete it. (Swept 2026-07-08, S5c.)
 TeoShot X/
