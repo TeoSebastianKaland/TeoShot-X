@@ -115,6 +115,12 @@ public final class SettingsStore {
         }
     }
 
+    /// How long capture-history records live (metadata + thumbnails only;
+    /// never the user's saved files). Default one week.
+    public var historyRetention: HistoryRetention {
+        didSet { defaults.set(historyRetention.rawValue, forKey: Key.historyRetention) }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -170,6 +176,8 @@ public final class SettingsStore {
         } else {
             webcamPosition = nil
         }
+        historyRetention = defaults.string(forKey: Key.historyRetention)
+            .flatMap(HistoryRetention.init(rawValue:)) ?? .oneWeek
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -200,6 +208,7 @@ public final class SettingsStore {
         static let webcamSize = "settings.webcamSize"
         static let webcamPositionX = "settings.webcamPositionX"
         static let webcamPositionY = "settings.webcamPositionY"
+        static let historyRetention = "settings.historyRetention"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

@@ -26,6 +26,7 @@ struct SettingsStoreTests {
         #expect(store.showsKeystrokeOverlay == false)
         #expect(store.recordsSystemAudio == true)
         #expect(store.recordsMicrophone == false)
+        #expect(store.historyRetention == .oneWeek)
         #expect(store.launchAtLogin == false)
     }
 
