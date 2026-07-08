@@ -28,7 +28,6 @@ final class DragSourceView: NSView, NSDraggingSource {
     private let item: QuickAccessItem
     private let onDraggedOut: () -> Void
     private var mouseDownEvent: NSEvent?
-    private var activePromiseDelegate: NSFilePromiseProviderDelegate?
 
     init(item: QuickAccessItem, options: SaveOptions, onDraggedOut: @escaping () -> Void) {
         self.item = item
@@ -64,8 +63,14 @@ final class DragSourceView: NSView, NSDraggingSource {
             promiseDelegate = RecordingPromiseDelegate(recording: recording, options: options)
             fileType = UTType.mpeg4Movie
         }
-        activePromiseDelegate = promiseDelegate
         let provider = NSFilePromiseProvider(fileType: fileType.identifier, delegate: promiseDelegate)
+        // NSFilePromiseProvider holds its delegate WEAKLY, and the promise is
+        // redeemed asynchronously AFTER the drag session ends — anchor the
+        // delegate to the provider's strong userInfo so it lives exactly as
+        // long as the pasteboard needs it. (Previously a stored property
+        // released in draggingSession(_:endedAt:) — a race redemption merely
+        // kept winning.)
+        provider.userInfo = promiseDelegate
 
         let dragItem = NSDraggingItem(pasteboardWriter: provider)
         dragItem.setDraggingFrame(bounds, contents: item.thumbnail)
@@ -84,7 +89,6 @@ final class DragSourceView: NSView, NSDraggingSource {
         operation: NSDragOperation
     ) {
         dragLog.info("drag session ended, operation rawValue \(operation.rawValue)")
-        activePromiseDelegate = nil
         if operation.contains(.copy) {
             onDraggedOut()
         }
