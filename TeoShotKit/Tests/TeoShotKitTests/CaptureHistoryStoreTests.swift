@@ -75,6 +75,22 @@ struct CaptureHistoryStoreTests {
         #expect(store.records().count == 4)
     }
 
+    @Test func deleteSparesTheUsersSavedFile() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let savedFile = dir.appendingPathComponent("Kept Shot.png")
+        try Data("user's pixels".utf8).write(to: savedFile)
+
+        let store = try CaptureHistoryStore(inMemory: true)
+        let id = insert(store, at: Self.t0)
+        store.updateDisposition(id: id, .saved(savedFile))
+
+        store.delete(id: id)
+
+        #expect(store.records().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: savedFile.path))
+    }
+
     @Test func deleteRemovesOnlyTheTargetedRecord() throws {
         let store = try CaptureHistoryStore(inMemory: true)
         let doomed = insert(store, at: Self.t0)

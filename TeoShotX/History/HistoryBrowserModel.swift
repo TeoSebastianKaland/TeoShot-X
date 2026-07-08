@@ -31,6 +31,11 @@ struct HistoryCellModel: Identifiable {
     let pixelHeight: Int
     let duration: TimeInterval?
     let thumbnail: NSImage?
+    /// Where the capture was saved, if its disposition is `.saved`.
+    let savedURL: URL?
+    /// Whether `savedURL` pointed at a real file as of the last refresh.
+    /// Actions re-check at click time — this drives the menu's enabled state.
+    let fileExists: Bool
 }
 
 /// One day's captures, newest day first, items newest first within.
@@ -70,14 +75,17 @@ final class HistoryBrowserModel {
             return
         }
         let cells = store.records(stillsOnly: filter.stillsOnly).map { record in
-            HistoryCellModel(
+            let savedURL: URL? = if case .saved(let url) = record.disposition { url } else { nil }
+            return HistoryCellModel(
                 id: record.recordID,
                 kind: record.kind,
                 capturedAt: record.capturedAt,
                 pixelWidth: record.pixelWidth,
                 pixelHeight: record.pixelHeight,
                 duration: record.duration,
-                thumbnail: record.thumbnail.flatMap(NSImage.init(data:))
+                thumbnail: record.thumbnail.flatMap(NSImage.init(data:)),
+                savedURL: savedURL,
+                fileExists: savedURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             )
         }
         // Store order is newest-first; grouping must keep it in both axes.
@@ -90,5 +98,35 @@ final class HistoryBrowserModel {
             byDay[day, default: []].append(cell)
         }
         sections = order.map { HistoryDaySection(day: $0, items: byDay[$0]!) }
+    }
+
+    // MARK: - Cell actions (S4b)
+
+    /// Removes the RECORD (and its thumbnail, via the store) — never the
+    /// user's saved file. The store API is the only deletion path.
+    func remove(id: UUID) {
+        store?.delete(id: id)
+        refresh()
+    }
+
+    func reveal(_ item: HistoryCellModel) {
+        guard let url = extantFileURL(of: item) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func open(_ item: HistoryCellModel) {
+        guard let url = extantFileURL(of: item) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Click-time re-guard: the file can vanish between refresh and click.
+    /// A miss refreshes so the stale cell flips to its unavailable state
+    /// instead of continuing to look actionable.
+    private func extantFileURL(of item: HistoryCellModel) -> URL? {
+        guard let url = item.savedURL, FileManager.default.fileExists(atPath: url.path) else {
+            refresh()
+            return nil
+        }
+        return url
     }
 }

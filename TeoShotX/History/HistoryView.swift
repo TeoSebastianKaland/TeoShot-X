@@ -46,6 +46,7 @@ struct HistoryView: View {
                     Section {
                         ForEach(section.items) { item in
                             HistoryCell(item: item)
+                                .contextMenu { cellMenu(for: item) }
                         }
                     } header: {
                         Text(section.title)
@@ -59,6 +60,31 @@ struct HistoryView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
+        }
+    }
+
+    /// Three states: saved + extant file (full menu), saved + missing file
+    /// (disabled Reveal/Open with an explanation), never-saved (Remove only —
+    /// nothing was on disk, so no file actions to degrade). Remove targets
+    /// the RECORD; the wording must never read as file deletion.
+    @ViewBuilder
+    private func cellMenu(for item: HistoryCellModel) -> some View {
+        if item.savedURL != nil {
+            Button("Reveal in Finder", systemImage: "magnifyingglass") {
+                model.reveal(item)
+            }
+            .disabled(!item.fileExists)
+            Button("Open", systemImage: "arrow.up.forward.app") {
+                model.open(item)
+            }
+            .disabled(!item.fileExists)
+            if !item.fileExists {
+                Text("File no longer available")
+            }
+            Divider()
+        }
+        Button("Remove from History", systemImage: "trash", role: .destructive) {
+            model.remove(id: item.id)
         }
     }
 
