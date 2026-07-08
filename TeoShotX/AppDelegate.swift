@@ -19,6 +19,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var recording = RecordingController(
         menuBar: menuBarState, webcam: webcamOverlay, inputOverlay: inputOverlay
     )
+    /// The capture ledger. A failed container open (exotic: Application
+    /// Support unwritable) degrades to a nil store — history browsing shows
+    /// empty, the app keeps working.
+    private(set) lazy var historyStore: CaptureHistoryStore? = {
+        do {
+            let store = try CaptureHistoryStore()
+            store.retention = settings.historyRetention
+            return store
+        } catch {
+            log.error("history store unavailable: \(error)")
+            return nil
+        }
+    }()
+    private(set) lazy var history = HistoryWindowController(store: historyStore)
 
     /// App-owned chrome stills must never show: the webcam bubble, every
     /// pinned capture, and a live countdown HUD. Recording streams
@@ -91,10 +105,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // The retention contract's LAUNCH trigger (the insert trigger lives
+        // in the store): expired records die before any UI can show them.
+        historyStore?.pruneExpired()
+
         // Model init read the launch preflight; that's accurate at launch.
         if !permissions.screenRecordingGranted {
             showOnboarding()
         }
+    }
+
+    func showHistory() {
+        history.show()
     }
 
     func openEditor(for result: CaptureResult) {

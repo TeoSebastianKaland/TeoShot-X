@@ -33,7 +33,8 @@ struct TeoShotXApp: App {
                 scrollCapture: { appDelegate.scrollCaptureToggle() },
                 recordRegion: { appDelegate.beginRegionRecording() },
                 recordFullscreen: { appDelegate.beginFullscreenRecording() },
-                openProject: { appDelegate.openProject() }
+                openProject: { appDelegate.openProject() },
+                openHistory: { appDelegate.showHistory() }
             )
         } label: {
             MenuBarIcon(state: appDelegate.menuBarState)

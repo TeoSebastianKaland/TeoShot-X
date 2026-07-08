@@ -18,6 +18,7 @@ struct StatusMenu: View {
     var recordRegion: () -> Void
     var recordFullscreen: () -> Void
     var openProject: () -> Void
+    var openHistory: () -> Void
 
     /// Self-timer choices, seconds.
     private let timerDelays = [3, 5, 10]
@@ -86,6 +87,9 @@ struct StatusMenu: View {
 
         Button("Open Project…", systemImage: "archivebox") {
             openProject()
+        }
+        Button("History…", systemImage: "clock.arrow.circlepath") {
+            openHistory()
         }
 
         if !permissions.screenRecordingGranted {
