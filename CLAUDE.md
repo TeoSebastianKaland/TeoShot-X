@@ -84,6 +84,13 @@ Later (M6, needs decision): cloud upload with shareable link.
     or a later history slice.
   - RESOLVED 2026-07-08 (S4c): history insert/disposition wiring —
     record-at-delivery + QAO disposition updates shipped.
+  - CLOSED 2026-07-08 (S5a, not reproducible): the M3-era "first click on a
+    fresh never-key panel is swallowed" papercut. Instrumented replicas and
+    real-app first-click tests fired correctly on all probed panels (QAO,
+    pin; panel config exonerated for all four), and the owner's manual test
+    confirmed first clicks act — with and without DockDoor running, ruling
+    it out as cause. No code changed; off the S5 cleanup list. Reopen only
+    with a concrete repro recipe (which panel, cursor path, what was clicked).
 - M6 Cloud sharing (design doc first, needs owner approval on backend).
 
 ## Process (non-negotiable)
