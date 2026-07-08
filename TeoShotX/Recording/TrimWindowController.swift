@@ -14,6 +14,9 @@ final class TrimWindowController: NSObject, NSWindowDelegate {
     /// `handBack` is true when the recording still exists and should
     /// return to the stack.
     var onClose: ((UUID, _ handBack: Bool) -> Void)?
+    /// Fires when the (possibly trimmed) video lands on disk — the
+    /// deferred `.saved` resolution for the card's history record.
+    var onSavedToDisk: ((URL) -> Void)?
 
     private let recording: RecordingResult
     private let settings: SettingsStore
@@ -92,6 +95,7 @@ final class TrimWindowController: NSObject, NSWindowDelegate {
                     try? FileManager.default.removeItem(at: recording.url)
                 }
                 log.info("trimmed video saved: \(url.lastPathComponent) (\(selection.length, format: .fixed(precision: 1))s)")
+                onSavedToDisk?(url)
                 finish(handBack: false)
             } catch {
                 log.error("trim save failed: \(error)")

@@ -85,8 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recording.deliver = { [weak self] result in
             self?.deliverRecording(result)
         }
-        quickAccess.trimHandler = { [weak self] result in
-            self?.openTrimWindow(for: result)
+        quickAccess.trimHandler = { [weak self] result, recordID in
+            self?.openTrimWindow(for: result, recordID: recordID)
+        }
+        quickAccess.dispositionHandler = { [weak self] recordID, disposition in
+            self?.historyStore?.updateDisposition(id: recordID, disposition)
         }
         quickAccess.pinHandler = { [weak self] result in
             self?.pins.pin(result)
@@ -549,19 +552,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Single post-capture route: every capture becomes a Quick Access
     /// card; disk and pasteboard are reached only through its actions.
     /// The card appearing is the success cue, so no icon flash here.
+    /// Record-at-delivery (S4c): the history record is born PENDING here
+    /// and resolved by the card's exit.
     private func deliver(_ result: CaptureResult) {
-        quickAccess.present(result)
+        let recordID = historyStore?.record(
+            kind: HistoryItemKind(captureKind: result.kind),
+            capturedAt: result.capturedAt,
+            pixelWidth: result.image.width,
+            pixelHeight: result.image.height,
+            thumbnailSource: result.image
+        )
+        quickAccess.present(result, historyRecordID: recordID)
     }
 
     /// Trim window: takes the card's place while open; a cancelled or
-    /// GIF-only session hands the recording back to the stack.
-    private func openTrimWindow(for result: RecordingResult) {
+    /// GIF-only session hands the recording back to the stack — with the
+    /// SAME history record, never a second one. A trim-save resolves that
+    /// record to saved(url).
+    private func openTrimWindow(for result: RecordingResult, recordID: UUID?) {
         let controller = TrimWindowController(recording: result, settings: settings)
+        controller.onSavedToDisk = { [weak self] url in
+            guard let recordID else { return }
+            self?.historyStore?.updateDisposition(id: recordID, .saved(url))
+        }
         controller.onClose = { [weak self] id, handBack in
             guard let self else { return }
             self.trimmers[id] = nil
             if handBack {
-                self.deliverRecording(result)
+                self.deliverRecording(result, existingRecordID: recordID)
             }
         }
         trimmers[controller.id] = controller
@@ -569,8 +587,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Recordings land as a video card. The poster read is best-effort:
-    /// a thumbnail failure must never cost the user the recording.
-    private func deliverRecording(_ result: RecordingResult) {
+    /// a thumbnail failure must never cost the user the recording (the
+    /// history record then has no thumbnail and 0×0 pixels — accepted).
+    /// `existingRecordID` is the trim hand-back path: same record, no
+    /// double insert.
+    private func deliverRecording(_ result: RecordingResult, existingRecordID: UUID? = nil) {
         Task {
             var poster: VideoThumbnailer.Poster?
             do {
@@ -578,7 +599,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 log.error("poster generation failed: \(error)")
             }
-            quickAccess.present(result, poster: poster)
+            let recordID = existingRecordID ?? historyStore?.record(
+                kind: .recording,
+                capturedAt: result.startedAt,
+                pixelWidth: poster?.firstFrame.width ?? 0,
+                pixelHeight: poster?.firstFrame.height ?? 0,
+                duration: result.duration,
+                thumbnailSource: poster?.firstFrame
+            )
+            quickAccess.present(result, poster: poster, historyRecordID: recordID)
         }
     }
 

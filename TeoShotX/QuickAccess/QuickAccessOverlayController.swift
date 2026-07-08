@@ -27,21 +27,32 @@ final class QuickAccessOverlayController {
     var annotateHandler: ((CaptureResult) -> Void)?
 
     /// Set by the app delegate; opens the trim window for a recording.
-    var trimHandler: ((RecordingResult) -> Void)?
+    /// Carries the history record ID because the trim window resolves the
+    /// record LATER (its save happens outside the stack).
+    var trimHandler: ((RecordingResult, UUID?) -> Void)?
 
     /// Set by the app delegate; floats the capture as a pinned window.
     var pinHandler: ((CaptureResult) -> Void)?
+
+    /// Set by the app delegate; resolves the card's history record as the
+    /// card leaves the stack. Nil-safe: history being unavailable never
+    /// changes card behavior.
+    var dispositionHandler: ((UUID, CaptureDisposition) -> Void)?
 
     init(settings: SettingsStore) {
         self.settings = settings
     }
 
-    func present(_ result: CaptureResult) {
-        present(QuickAccessItem(result: result))
+    func present(_ result: CaptureResult, historyRecordID: UUID? = nil) {
+        present(QuickAccessItem(result: result, historyRecordID: historyRecordID))
     }
 
-    func present(_ recording: RecordingResult, poster: VideoThumbnailer.Poster?) {
-        present(QuickAccessItem(recording: recording, poster: poster))
+    func present(
+        _ recording: RecordingResult,
+        poster: VideoThumbnailer.Poster?,
+        historyRecordID: UUID? = nil
+    ) {
+        present(QuickAccessItem(recording: recording, poster: poster, historyRecordID: historyRecordID))
     }
 
     private func present(_ item: QuickAccessItem) {
@@ -64,18 +75,20 @@ final class QuickAccessOverlayController {
         let options = settings.saveOptions
         Task {
             do {
+                let url: URL
                 switch item.payload {
                 case .image(let result):
-                    let url = try await Task.detached {
+                    url = try await Task.detached {
                         try CaptureSaver().save(result, options: options)
                     }.value
                     log.info("quick access save: \(url.path)")
                 case .video(let result):
-                    let url = try await Task.detached {
+                    url = try await Task.detached {
                         try RecordingSaver().save(result, options: options)
                     }.value
                     log.info("quick access recording save: \(url.path)")
                 }
+                resolve(item, as: .saved(url))
                 remove(item)
             } catch {
                 log.error("quick access save failed: \(error)")
@@ -86,11 +99,13 @@ final class QuickAccessOverlayController {
     func copy(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
         CapturePasteboard.write(result)
+        resolve(item, as: .copied)
         remove(item)
     }
 
     func dismiss(_ item: QuickAccessItem) {
         deleteTempFile(of: item)
+        resolve(item, as: .dismissed)
         remove(item)
     }
 
@@ -99,14 +114,17 @@ final class QuickAccessOverlayController {
     func annotate(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
         annotateHandler?(result)
+        resolve(item, as: .annotated)
         remove(item)
     }
 
     /// Hands the recording to the trim window, which owns the temp file
-    /// until it saves, exports, or hands the card back.
+    /// until it saves, exports, or hands the card back. The record stays
+    /// PENDING here — trim-save resolves it, hand-back re-presents it with
+    /// the same record ID (no double-record).
     func trim(_ item: QuickAccessItem) {
         guard let result = item.recordingResult else { return }
-        trimHandler?(result)
+        trimHandler?(result, item.historyRecordID)
         remove(item)
     }
 
@@ -114,6 +132,7 @@ final class QuickAccessOverlayController {
     func pin(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
         pinHandler?(result)
+        resolve(item, as: .pinned)
         remove(item)
     }
 
@@ -125,8 +144,17 @@ final class QuickAccessOverlayController {
         try? FileManager.default.removeItem(at: recording.url)
     }
 
+    /// Drag-out's destination is unknowable here, so the record stays
+    /// PENDING — the honest state (owner ruling, S4c).
     func draggedOut(_ item: QuickAccessItem) {
         remove(item)
+    }
+
+    /// Card → history resolution. Nil record ID (store unavailable at
+    /// delivery) resolves nothing; card behavior is identical either way.
+    private func resolve(_ item: QuickAccessItem, as disposition: CaptureDisposition) {
+        guard let recordID = item.historyRecordID else { return }
+        dispositionHandler?(recordID, disposition)
     }
 
     var saveOptions: SaveOptions { settings.saveOptions }

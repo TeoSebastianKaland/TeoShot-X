@@ -16,15 +16,21 @@ struct QuickAccessItem: Identifiable, Equatable {
     let thumbnail: NSImage
     /// Video only: what the duration badge shows.
     let duration: TimeInterval?
+    /// The capture-history record this card resolves when it leaves the
+    /// stack (S4c). Nil when the history store is unavailable; the card
+    /// behaves identically either way.
+    let historyRecordID: UUID?
 
-    init(result: CaptureResult) {
+    init(result: CaptureResult, historyRecordID: UUID? = nil) {
         payload = .image(result)
         thumbnail = NSImage(cgImage: result.image, size: result.pointSize)
         duration = nil
+        self.historyRecordID = historyRecordID
     }
 
-    init(recording: RecordingResult, poster: VideoThumbnailer.Poster?) {
+    init(recording: RecordingResult, poster: VideoThumbnailer.Poster?, historyRecordID: UUID? = nil) {
         payload = .video(recording)
+        self.historyRecordID = historyRecordID
         if let poster {
             thumbnail = NSImage(
                 cgImage: poster.firstFrame,

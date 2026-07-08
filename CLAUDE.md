@@ -78,11 +78,12 @@ Later (M6, needs decision): cloud upload with shareable link.
     level rerun) if OCR-empty reports cluster.
 - M5 Scrolling capture + history: stitching engine (hardest feature — isolate it),
   SwiftData history with retention + filtering.
-  - M5 TRACKED-NOT-SCHEDULED (logged 2026-07-08): history insert/disposition
-    wiring — the pipeline never inserts records yet, so the history window
-    reads an empty ledger in real use. Owner-assigned as slice S4c
-    (record-at-delivery + QAO disposition updates), to run after S4b. M5
-    history is not feature-complete until it ships.
+  - M5 TRACKED-NOT-SCHEDULED (logged 2026-07-08): history window doesn't
+    live-refresh while open (S4a refresh-on-show design) — dispositions
+    changing under an open window leave stale cell menus. Candidate for S5
+    or a later history slice.
+  - RESOLVED 2026-07-08 (S4c): history insert/disposition wiring —
+    record-at-delivery + QAO disposition updates shipped.
 - M6 Cloud sharing (design doc first, needs owner approval on backend).
 
 ## Process (non-negotiable)
