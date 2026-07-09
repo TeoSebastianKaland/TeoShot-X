@@ -16,6 +16,7 @@ struct HotkeySettingsTab: View {
 
             Section("Recording") {
                 recorderRow("Record Screen", action: .recordScreen)
+                recorderRow("Record Window", action: .recordWindow)
             }
         }
         .formStyle(.grouped)

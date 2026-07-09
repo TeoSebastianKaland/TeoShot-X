@@ -32,6 +32,7 @@ struct TeoShotXApp: App {
                 captureText: { appDelegate.captureText() },
                 scrollCapture: { appDelegate.scrollCaptureToggle() },
                 recordRegion: { appDelegate.beginRegionRecording() },
+                recordWindow: { appDelegate.beginWindowRecording() },
                 recordFullscreen: { appDelegate.beginFullscreenRecording() },
                 openProject: { appDelegate.openProject() },
                 openHistory: { appDelegate.showHistory() }

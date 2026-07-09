@@ -24,6 +24,11 @@ final class RecordingController {
     /// Set by the app delegate; receives the finished recording.
     var deliver: ((RecordingResult) -> Void)?
 
+    /// Set by the app delegate; fires after a recording auto-stopped
+    /// because its stream died (target window closed, display unplugged).
+    /// The finished partial file has already gone through `deliver`.
+    var streamDied: ((RecordingTarget) -> Void)?
+
     private let menuBar: MenuBarState
     private let webcam: WebcamOverlayController?
     private let inputOverlay: InputOverlayController?
@@ -58,6 +63,16 @@ final class RecordingController {
             excludedWindowIDs: excludedWindowIDs,
             hidesDesktopIcons: hidesDesktopIcons
         )
+        // Stream death (window closed, display unplugged) auto-stops the
+        // recording and delivers what was captured — never silent dead air.
+        frameSource.onStopped = { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self, self.isRecording else { return }
+                self.log.warning("stream died mid-recording (\(String(describing: error))); auto-stopping")
+                await self.stop()
+                self.streamDied?(target)
+            }
+        }
         let micSource = microphone ? AVCaptureMicrophoneSource() : nil
         let session = RecordingSession(
             source: frameSource,

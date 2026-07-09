@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setHandler(for: .recordScreen) { [weak self] in
             self?.recordScreenHotkey()
         }
+        hotkeys.setHandler(for: .recordWindow) { [weak self] in
+            self?.recordWindowHotkey()
+        }
         hotkeys.setHandler(for: .captureText) { [weak self] in
             self?.captureText()
         }
@@ -84,6 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         recording.deliver = { [weak self] result in
             self?.deliverRecording(result)
+        }
+        recording.streamDied = { [weak self] target in
+            let message = if case .window = target {
+                "Recording stopped — window closed"
+            } else {
+                "Recording stopped — display disconnected"
+            }
+            self?.toast.show(icon: "exclamationmark.triangle", message: message)
         }
         quickAccess.trimHandler = { [weak self] result, recordID in
             self?.openTrimWindow(for: result, recordID: recordID)
@@ -488,6 +499,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await recording.stop() }
         } else {
             beginRegionRecording()
+        }
+    }
+
+    /// ⌥⇧9, same toggle convention as ⌥⇧6: window pick when idle, stops
+    /// the active recording otherwise.
+    func recordWindowHotkey() {
+        if recording.isRecording {
+            Task { await recording.stop() }
+        } else {
+            beginWindowRecording()
+        }
+    }
+
+    /// Window recording rides the M1 window-pick flow, then records via the
+    /// desktop-independent window filter. The pick panels are torn down
+    /// BEFORE the stream starts (the region-recording rule); the filter
+    /// couldn't see them anyway, but the chrome must be gone when the chip
+    /// appears. Webcam/click/keystroke overlays are screen-level windows a
+    /// window filter can never capture, so they're suppressed rather than
+    /// shown on screen falsely implying they're recorded.
+    func beginWindowRecording() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard !recording.isRecording, windowPick == nil, areaSelection == nil else { return }
+        let controller = WindowPickController()
+        windowPick = controller
+
+        Task {
+            do {
+                let windows = try await WindowEnumerator.pickableWindows(
+                    excludingProcessID: ProcessInfo.processInfo.processIdentifier
+                )
+                controller.begin(windows: windows) { [weak self] outcome in
+                    guard let self else { return }
+                    controller.teardown()
+                    self.windowPick = nil
+                    guard case .picked(let window) = outcome else { return }
+                    Task {
+                        let audio = await self.resolveAudioOptions()
+                        await self.recording.start(
+                            target: .window(window.id),
+                            systemAudio: audio.systemAudio,
+                            microphone: audio.microphone,
+                            showWebcam: false,
+                            showClicks: false,
+                            showKeystrokes: false
+                        )
+                    }
+                }
+            } catch {
+                windowPick = nil
+                log.error("window enumeration failed: \(error)")
+            }
         }
     }
 

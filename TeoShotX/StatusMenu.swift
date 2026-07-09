@@ -16,6 +16,7 @@ struct StatusMenu: View {
     var captureText: () -> Void
     var scrollCapture: () -> Void
     var recordRegion: () -> Void
+    var recordWindow: () -> Void
     var recordFullscreen: () -> Void
     var openProject: () -> Void
     var openHistory: () -> Void
@@ -78,6 +79,9 @@ struct StatusMenu: View {
                 }
                 Button("Record Fullscreen", systemImage: "record.circle") {
                     recordFullscreen()
+                }
+                Button("Record Window…", systemImage: "macwindow") {
+                    recordWindow()
                 }
             }
             .disabled(!permissions.screenRecordingGranted)
