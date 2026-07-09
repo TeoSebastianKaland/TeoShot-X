@@ -23,8 +23,10 @@ final class QuickAccessOverlayController {
     private let settings: SettingsStore
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "quickaccess")
 
-    /// Set by the app delegate; opens the annotation editor.
-    var annotateHandler: ((CaptureResult) -> Void)?
+    /// Set by the app delegate; opens the annotation editor. Carries the
+    /// history record ID because the editor resolves the record LATER
+    /// (round-trip hand-back, like the trim window).
+    var annotateHandler: ((CaptureResult, UUID?) -> Void)?
 
     /// Set by the app delegate; opens the trim window for a recording.
     /// Carries the history record ID because the trim window resolves the
@@ -109,12 +111,14 @@ final class QuickAccessOverlayController {
         remove(item)
     }
 
-    /// Routes the capture into the editor; like save/copy, the card's job
-    /// is done and it leaves the stack.
+    /// Hands the capture to the editor, which owns it while open and hands
+    /// a card back (baked on Done, original on cancel) with the SAME record
+    /// — like the trim window. The record stays PENDING here: annotating is
+    /// not an outcome, so the honest disposition waits for the returned
+    /// card's real exit (save/copy/drag/dismiss). Mirrors `trim(_:)`.
     func annotate(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
-        annotateHandler?(result)
-        resolve(item, as: .annotated)
+        annotateHandler?(result, item.historyRecordID)
         remove(item)
     }
 

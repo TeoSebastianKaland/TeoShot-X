@@ -79,8 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.applyDefaultBindings()
         log.info("bindings active: \(self.hotkeys.bindings.map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: ","))")
 
-        quickAccess.annotateHandler = { [weak self] result in
-            self?.openEditor(for: result)
+        quickAccess.annotateHandler = { [weak self] result, recordID in
+            self?.openEditor(for: result, recordID: recordID)
         }
         recording.deliver = { [weak self] result in
             self?.deliverRecording(result)
@@ -126,8 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         history.show()
     }
 
-    func openEditor(for result: CaptureResult) {
-        register(EditorWindowController(result: result, settings: settings))
+    func openEditor(for result: CaptureResult, recordID: UUID?) {
+        register(EditorWindowController(result: result, settings: settings), recordID: recordID)
     }
 
     /// Reopen a .teoshot project for further editing.
@@ -146,7 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func openProject(at url: URL) {
         do {
             let session = EditorSession(project: try ProjectFile.load(from: url))
-            register(EditorWindowController(session: session, settings: settings))
+            // Disk-opened project: no originating card, no history record.
+            // Done still delivers a fresh pending card (recordID nil); cancel
+            // just closes.
+            register(EditorWindowController(session: session, settings: settings), recordID: nil)
         } catch {
             log.error("project open failed: \(error)")
         }
@@ -159,8 +162,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func register(_ editor: EditorWindowController) {
+    private func register(_ editor: EditorWindowController, recordID: UUID?) {
         editor.onClose = { [weak self] id in self?.editors[id] = nil }
+        // The editor hands its outcome back here (mirrors the trim window):
+        // Done re-presents the baked card, cancel re-presents the original,
+        // Save resolves the record to .saved. Same record throughout — no
+        // new record, no double-count. The editor never touches the stack
+        // or history directly; this closure is the only bridge.
+        editor.onFinish = { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .done(let baked):
+                self.quickAccess.present(baked, historyRecordID: recordID)
+            case .saved(let url):
+                if let recordID {
+                    self.historyStore?.updateDisposition(id: recordID, .saved(url))
+                }
+            case .cancelled(let original):
+                if let original {
+                    self.quickAccess.present(original, historyRecordID: recordID)
+                }
+            }
+        }
         editors[editor.id] = editor
         editor.show()
     }

@@ -91,6 +91,13 @@ Later (M6, needs decision): cloud upload with shareable link.
     confirmed first clicks act — with and without DockDoor running, ruling
     it out as cause. No code changed; off the S5 cleanup list. Reopen only
     with a concrete repro recipe (which panel, cursor path, what was clicked).
+  - S6 TRACKED-NOT-SCHEDULED (logged 2026-07-09): Editor toolbar — Save
+    Project (archivebox icon) is visually confusable with Save when the
+    toolbar collapses labels to "…" at natural widths; a deliberate
+    Save-Project click reads as Save. NOT a wiring bug — Save correctly
+    writes a flattened PNG and resolves .saved(url); the .teoshot bundle is
+    Save Project's correct output (verified S6). Candidate for a toolbar-
+    disambiguation slice (relabel / separate / prevent label collapse).
 - M6 Cloud sharing (design doc first, needs owner approval on backend).
 
 ## Gotchas (learned the hard way)

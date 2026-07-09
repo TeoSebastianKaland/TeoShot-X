@@ -9,6 +9,7 @@ struct EditorView: View {
     var onSave: () -> Void
     var onCopy: () -> Void
     var onSaveProject: () -> Void
+    var onDone: () -> Void
 
     private static let palette: [AnnotationColor] = [
         .annotationRed,
@@ -94,8 +95,11 @@ struct EditorView: View {
                 .buttonStyle(.bordered)
                 .help("Copy the annotated image")
             Button("Save", systemImage: "square.and.arrow.down") { onSave() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .help("Save and close (⌘S)")
+            Button("Done", systemImage: "checkmark") { onDone() }
+                .buttonStyle(.borderedProminent)
+                .help("Bake annotations and send back to Quick Access")
         }
         .padding(.horizontal, 14)
         .frame(height: 55)

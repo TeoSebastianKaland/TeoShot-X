@@ -3,6 +3,19 @@ import OSLog
 import SwiftUI
 import TeoShotKit
 
+/// What an editor session produced when its window closed. AppDelegate maps
+/// this back to the Quick Access stack / history — the editor never touches
+/// either directly (Kit/app boundary, mirroring the trim hand-back).
+enum EditorOutcome {
+    /// Done: annotations baked; the flattened image returns to the stack.
+    case done(CaptureResult)
+    /// Saved to disk and closed; resolves the card's record to `.saved`.
+    case saved(URL)
+    /// Closed without Done: the original, un-annotated card returns
+    /// unchanged. Nil for a disk-opened project — there was no card.
+    case cancelled(original: CaptureResult?)
+}
+
 /// One annotation editor window. Controller-owned NSWindow (the app's
 /// window pattern); multiple editors can be open at once. Keyboard is
 /// handled with a window-scoped key monitor because an LSUIElement app
@@ -10,22 +23,40 @@ import TeoShotKit
 @MainActor
 final class EditorWindowController: NSObject, NSWindowDelegate {
     let id = UUID()
+    /// Editors-dict cleanup; always fires on window close.
     var onClose: ((UUID) -> Void)?
+    /// The session's single outcome — fires exactly once. AppDelegate routes
+    /// it to the stack (done/cancelled) or history (saved), mirroring the
+    /// trim hand-back. Cancel (title-bar close / ⌘W without Done) reports
+    /// `.cancelled` from `windowWillClose`.
+    var onFinish: ((EditorOutcome) -> Void)?
 
     private let session: EditorSession
     private let uiState = EditorUIState()
     private let settings: SettingsStore
     private let window: NSWindow
+    /// The un-annotated capture this editor opened on, handed back verbatim
+    /// on cancel so the source card returns unchanged. Nil for a project
+    /// reopened from disk (no originating card).
+    private let originalResult: CaptureResult?
+    /// Guards the single-outcome contract: once an exit is chosen, the
+    /// window's own close must not also report a cancel.
+    private var closingHandled = false
     private var keyMonitor: Any?
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "editor")
 
     convenience init(result: CaptureResult, settings: SettingsStore) {
-        self.init(session: EditorSession(result: result), settings: settings)
+        self.init(
+            session: EditorSession(result: result),
+            settings: settings,
+            originalResult: result
+        )
     }
 
-    init(session: EditorSession, settings: SettingsStore) {
+    init(session: EditorSession, settings: SettingsStore, originalResult: CaptureResult? = nil) {
         self.session = session
         self.settings = settings
+        self.originalResult = originalResult
 
         let fileName = FilenameTemplateRenderer.render(
             settings.fileNamingTemplate, date: session.capturedAt
@@ -47,7 +78,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             ui: uiState,
             onSave: { [weak self] in self?.saveAndClose() },
             onCopy: { [weak self] in self?.copyFlattened() },
-            onSaveProject: { [weak self] in self?.saveProject() }
+            onSaveProject: { [weak self] in self?.saveProject() },
+            onDone: { [weak self] in self?.done() }
         )
         // First-mouse so drawing works immediately even when the window
         // isn't key (macOS 26 cooperative activation can leave it that way).
@@ -68,6 +100,16 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
+    /// Bake the annotations and hand the flattened image back to the stack
+    /// as a card. Reuses the exact export flatten — no second render path.
+    private func done() {
+        guard let flattened = session.flattened() else {
+            log.error("editor flatten failed")
+            return
+        }
+        finish(.done(flattened))
+    }
+
     private func saveAndClose() {
         guard let flattened = session.flattened() else {
             log.error("editor flatten failed")
@@ -80,16 +122,29 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
                     try CaptureSaver().save(flattened, options: options)
                 }.value
                 log.info("editor saved: \(url.path)")
-                window.close()
+                // Resolve the card's record to .saved (the disposition the
+                // editor could not reach before it carried the record).
+                finish(.saved(url))
             } catch {
                 log.error("editor save failed: \(error)")
             }
         }
     }
 
+    /// Mid-session clipboard action: copies the current flattened state and
+    /// leaves the window open. Never resolves the record.
     private func copyFlattened() {
         guard let flattened = session.flattened() else { return }
         CapturePasteboard.write(flattened)
+    }
+
+    /// Reports the session's single outcome and closes the window. The guard
+    /// stops the ensuing `windowWillClose` from also reporting a cancel.
+    private func finish(_ outcome: EditorOutcome) {
+        guard !closingHandled else { return }
+        closingHandled = true
+        onFinish?(outcome)
+        window.close()
     }
 
     private func saveProject() {
@@ -178,6 +233,13 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
+        }
+        // A close that no exit handled is a cancel: the original card
+        // returns unchanged (nil original = disk project, nothing to hand
+        // back). Fires once, before the editors-dict cleanup.
+        if !closingHandled {
+            closingHandled = true
+            onFinish?(.cancelled(original: originalResult))
         }
         onClose?(id)
     }
