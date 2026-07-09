@@ -15,10 +15,17 @@ public enum RecordingTarget: Equatable, Sendable {
 /// when asked, system (application) audio on the same stream clock. All
 /// ScreenCaptureKit contact for recording lives here.
 /// @unchecked: handlers are set before start() and frozen after; stream is
-/// only touched from start()/stop().
-public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @unchecked Sendable {
+/// only touched from start()/stop(); the stopped-report flag has its own lock.
+public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegate,
+    @unchecked Sendable {
     public var handler: (@Sendable (CMSampleBuffer) -> Void)?
     public var systemAudioHandler: (@Sendable (CMSampleBuffer) -> Void)?
+    /// Fires when the stream dies on its own — the target window closed,
+    /// its display unplugged — so the owner can stop-and-deliver instead of
+    /// silently recording dead air. Set before start() and frozen after,
+    /// same contract as `handler`. Never fires for an intentional stop(),
+    /// and at most once.
+    public var onStopped: (@Sendable (Error?) -> Void)?
 
     private let target: RecordingTarget
     private let framesPerSecond: Int
@@ -30,6 +37,11 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
     private var stream: SCStream?
     private let outputQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.frames")
     private let audioQueue = DispatchQueue(label: "com.teokaland.TeoShotX.recording.audio")
+    /// Guards `didReportStop`: the delegate callback arrives on an SCK
+    /// queue while stop() runs elsewhere, and both race to settle whether
+    /// a stop report is still due.
+    private let stopLock = NSLock()
+    private var didReportStop = false
 
     /// `pixelFormat`: nil keeps SCK's default (YCbCr — what the H.264
     /// recording encoder wants); consumers that read pixels directly
@@ -102,7 +114,7 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
             configuration.height = Int(filter.contentRect.height * scale)
         }
 
-        let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: outputQueue)
         if capturesSystemAudio {
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
@@ -112,9 +124,36 @@ public final class SCStreamFrameSource: NSObject, FrameSource, SCStreamOutput, @
     }
 
     public func stop() async {
+        // An intentional stop settles the report first, so a delegate
+        // callback provoked by our own stopCapture() can't fire onStopped.
+        _ = settleStopReport()
         guard let stream else { return }
         try? await stream.stopCapture()
         self.stream = nil
+    }
+
+    /// SCK announces spontaneous stream death here (target window closed,
+    /// display unplugged). Routed through handleStreamStopped so the
+    /// plumbing is testable without a real SCStream.
+    public func stream(_ stream: SCStream, didStopWithError error: Error) {
+        handleStreamStopped(error)
+    }
+
+    /// Fires onStopped at most once, and never once an intentional stop()
+    /// has settled the report.
+    func handleStreamStopped(_ error: Error?) {
+        guard settleStopReport() else { return }
+        onStopped?(error)
+    }
+
+    /// Settles the one stop report; returns whether it was still unclaimed.
+    /// Synchronous so the async stop() can use the lock legally.
+    private func settleStopReport() -> Bool {
+        stopLock.lock()
+        defer { stopLock.unlock() }
+        let wasUnclaimed = !didReportStop
+        didReportStop = true
+        return wasUnclaimed
     }
 
     public func stream(
