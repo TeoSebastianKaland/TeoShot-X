@@ -103,6 +103,11 @@ Later (M6, needs decision): cloud upload with shareable link.
   The orphan "TeoShot X/" husk regenerates whenever Xcode opens the wrong
   path — if it reappears, delete it, don't build it. Canonical debug build
   lives in DerivedData, never a repo-root build/ dir.
+- xcodebuild/swift build success does NOT mean the running app has the change
+  — the old instance keeps running until quit+relaunch. Stale running
+  instances caused repeated phantom failures (drag payload, wedged UI) this
+  milestone. After any rebuild, quit and relaunch before testing behavior;
+  verify with `ps aux | grep -i teoshot` if unsure.
 
 ## Process (non-negotiable)
 - GROUNDING FIRST: before proposing any plan for a milestone, read the actual

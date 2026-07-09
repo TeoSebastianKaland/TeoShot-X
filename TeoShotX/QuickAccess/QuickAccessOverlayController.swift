@@ -168,6 +168,9 @@ final class QuickAccessOverlayController {
             guard !Task.isCancelled, let self else { return }
             if self.items.isEmpty {
                 self.panel?.orderOut(nil)
+                // Stack emptied: reap any aged-out drag-out temp slots (the
+                // in-flight one, younger than the gate, is left alone).
+                DragOutTempStore.sweep()
             } else {
                 self.layoutPanel()
             }

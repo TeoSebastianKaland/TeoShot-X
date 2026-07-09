@@ -7,8 +7,10 @@ import UniformTypeIdentifiers
 private let dragLog = Logger(subsystem: "com.teokaland.TeoShotX", category: "drag")
 
 /// Transparent AppKit layer over a card's thumbnail that turns a drag into
-/// a Finder-compatible file promise. The file is written only when the
-/// promise is redeemed at the drop destination.
+/// a REAL file on the pasteboard (via DragOutTempStore) at drag-start, so
+/// any file-accepting destination — Finder, browsers, terminals — lands the
+/// drop. (The file-promise delegates below are the prior, promise-only path,
+/// kept unused as a fallback while the real-URL path proves out.)
 struct CaptureDragSource: NSViewRepresentable {
     let item: QuickAccessItem
     let options: SaveOptions
@@ -28,6 +30,8 @@ final class DragSourceView: NSView, NSDraggingSource {
     private let item: QuickAccessItem
     private let onDraggedOut: () -> Void
     private var mouseDownEvent: NSEvent?
+    /// The temp file handed to the current drag; reaped when the drag ends.
+    private var draggedFileURL: URL?
 
     init(item: QuickAccessItem, options: SaveOptions, onDraggedOut: @escaping () -> Void) {
         self.item = item
@@ -51,28 +55,28 @@ final class DragSourceView: NSView, NSDraggingSource {
         let now = event.locationInWindow
         guard hypot(now.x - start.x, now.y - start.y) > 4 else { return }
         mouseDownEvent = nil
-        dragLog.info("starting drag session")
 
-        let promiseDelegate: NSFilePromiseProviderDelegate
-        let fileType: UTType
+        // Put a REAL file on the pasteboard at drag-start (not a promise), so
+        // any file-accepting destination lands the drop. Stills get a temp
+        // file written now (bytes are in memory); recordings get a hardlink to
+        // their already-encoded temp .mp4. Both live in DragOutTempStore, which
+        // reaps them.
+        let fileURL: URL
         switch item.payload {
         case .image(let result):
-            promiseDelegate = CapturePromiseDelegate(result: result, options: options)
-            fileType = options.format == .png ? UTType.png : UTType.jpeg
+            do {
+                fileURL = try DragOutTempStore.prepareStill(result, options: options)
+            } catch {
+                dragLog.error("drag-out still prep failed, drag aborted: \(error)")
+                return
+            }
         case .video(let recording):
-            promiseDelegate = RecordingPromiseDelegate(recording: recording, options: options)
-            fileType = UTType.mpeg4Movie
+            fileURL = DragOutTempStore.prepareRecording(recording, options: options)
         }
-        let provider = NSFilePromiseProvider(fileType: fileType.identifier, delegate: promiseDelegate)
-        // NSFilePromiseProvider holds its delegate WEAKLY, and the promise is
-        // redeemed asynchronously AFTER the drag session ends — anchor the
-        // delegate to the provider's strong userInfo so it lives exactly as
-        // long as the pasteboard needs it. (Previously a stored property
-        // released in draggingSession(_:endedAt:) — a race redemption merely
-        // kept winning.)
-        provider.userInfo = promiseDelegate
+        draggedFileURL = fileURL
+        dragLog.info("starting drag session with file \(fileURL.lastPathComponent)")
 
-        let dragItem = NSDraggingItem(pasteboardWriter: provider)
+        let dragItem = NSDraggingItem(pasteboardWriter: fileURL as NSURL)
         dragItem.setDraggingFrame(bounds, contents: item.thumbnail)
         beginDraggingSession(with: [dragItem], event: downEvent, source: self)
     }
@@ -89,6 +93,12 @@ final class DragSourceView: NSView, NSDraggingSource {
         operation: NSDragOperation
     ) {
         dragLog.info("drag session ended, operation rawValue \(operation.rawValue)")
+        // Reap the drag's temp file regardless of outcome (a cancelled drag
+        // still wrote one). Best-effort; the age-gated sweep is the guarantee.
+        if let url = draggedFileURL {
+            DragOutTempStore.scheduleReap(url)
+            draggedFileURL = nil
+        }
         if operation.contains(.copy) {
             onDraggedOut()
         }

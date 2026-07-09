@@ -112,6 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // in the store): expired records die before any UI can show them.
         historyStore?.pruneExpired()
 
+        // Drag-out temp files leak nothing: the launch sweep reaps any slot a
+        // prior run's grace-delete missed (age-gated, so nothing in flight).
+        DragOutTempStore.sweep()
+
         // Model init read the launch preflight; that's accurate at launch.
         if !permissions.screenRecordingGranted {
             showOnboarding()
