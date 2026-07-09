@@ -107,7 +107,14 @@ final class CapturePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
         self.options = options
     }
 
-    func filePromiseProvider(
+    // SDK marks NSFilePromiseProviderDelegate's fileNameForType/operationQueue
+    // requirements NS_SWIFT_UI_ACTOR (implicit @MainActor), but AppKit's
+    // file-provider redemption (NSFileProviderXPCMessenger) calls them on
+    // com.apple.FileCoordination — a background queue. Without nonisolated the
+    // main-actor executor assertion aborts the app the instant a drop lands on
+    // a File-Provider-backed folder (e.g. OneDrive). Sound because these
+    // bodies are pure value computation over immutable Sendable state.
+    nonisolated func filePromiseProvider(
         _ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String
     ) -> String {
         let base = FilenameTemplateRenderer.render(options.template, date: result.capturedAt)
@@ -129,7 +136,7 @@ final class CapturePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
         }
     }
 
-    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+    nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
         queue
     }
 }
@@ -147,7 +154,11 @@ final class RecordingPromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
         self.options = options
     }
 
-    func filePromiseProvider(
+    // nonisolated for the same reason as CapturePromiseDelegate above:
+    // AppKit invokes this on com.apple.FileCoordination during file-provider
+    // redemption, and the SDK's NS_SWIFT_UI_ACTOR annotation would otherwise
+    // trip the main-actor executor assertion there. Pure value computation.
+    nonisolated func filePromiseProvider(
         _ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String
     ) -> String {
         let base = FilenameTemplateRenderer.render(options.template, date: recording.startedAt)
@@ -169,7 +180,7 @@ final class RecordingPromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
         }
     }
 
-    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+    nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
         queue
     }
 }
