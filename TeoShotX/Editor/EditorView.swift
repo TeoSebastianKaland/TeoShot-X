@@ -84,12 +84,19 @@ struct EditorView: View {
 
             Divider().frame(height: 20)
 
-            Button { onSaveProject() } label: {
-                Image(systemName: "archivebox")
+            Menu {
+                Button { onSaveProject() } label: {
+                    Label("Save Project…", systemImage: "archivebox")
+                }
+                .help("Save Project… (re-editable .teoshot)")
+                .accessibilityLabel("Save Project")
+            } label: {
+                Image(systemName: "ellipsis.circle")
             }
             .buttonStyle(.bordered)
-            .help("Save Project… (re-editable .teoshot)")
-            .accessibilityLabel("Save Project")
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More actions")
 
             Button("Copy", systemImage: "doc.on.doc") { onCopy() }
                 .buttonStyle(.bordered)
