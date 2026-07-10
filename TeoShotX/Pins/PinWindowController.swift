@@ -160,6 +160,16 @@ private struct PinView: View {
                 }
             }
         )
+        // Greedy root: sizeThatFits(proposal) == proposal, ALWAYS. With the
+        // aspect-fitted Image as the root, any capture whose fitted size
+        // rounds off the panel frame by a fraction of a point makes the view
+        // graph disagree with the hosting bounds every constraints pass —
+        // AppKit's pass budget then throws ("more Update Constraints in
+        // Window passes than there are views in the window"), killing the
+        // app (S8 Bug A: tall window/scrolling captures). Agreeing with any
+        // proposal ends the loop for every image and panel size; the image
+        // still aspect-fits inside.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var controls: some View {
