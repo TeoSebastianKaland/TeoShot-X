@@ -35,6 +35,26 @@ final class PinsController {
     }
 }
 
+/// Per-pin action confirmation ("Saved" / "Copied"): a message the pin
+/// shows centered for a beat, then fades. Pin-local on purpose — the
+/// screen-level ToastController anchors at the bottom of the screen, which
+/// with several pins wouldn't say WHICH one acted.
+@Observable @MainActor
+final class PinFeedback {
+    private(set) var message: String?
+    private var clearTask: Task<Void, Never>?
+
+    func flash(_ text: String) {
+        clearTask?.cancel()
+        message = text
+        clearTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled else { return }
+            self?.message = nil
+        }
+    }
+}
+
 /// One pinned capture: a never-key floating panel showing the bitmap at
 /// point size, draggable, with hover chrome (Copy / Save / Close).
 @MainActor
@@ -45,6 +65,7 @@ final class PinWindowController {
     private let result: CaptureResult
     private let settings: SettingsStore
     private let panel: PinPanel
+    private let feedback = PinFeedback()
     private let log = Logger(subsystem: "com.teokaland.TeoShotX", category: "pins")
 
     var windowID: CGWindowID? {
@@ -65,6 +86,7 @@ final class PinWindowController {
         panel.setFrame(frame, display: false)
         panel.contentView = FirstMouseHostingView(rootView: PinView(
             image: NSImage(cgImage: result.image, size: result.pointSize),
+            feedback: feedback,
             onCopy: { [weak self] in self?.copy() },
             onSave: { [weak self] in self?.save() },
             onClose: { [weak self] in self?.close() }
@@ -77,6 +99,7 @@ final class PinWindowController {
 
     private func copy() {
         CapturePasteboard.write(result)
+        feedback.flash("Copied")
     }
 
     private func save() {
@@ -88,6 +111,7 @@ final class PinWindowController {
                     try CaptureSaver().save(result, options: options)
                 }.value
                 log.info("pin saved: \(url.lastPathComponent)")
+                feedback.flash("Saved")
             } catch {
                 log.error("pin save failed: \(error)")
             }
@@ -130,6 +154,7 @@ final class PinPanel: NSPanel {
 /// movable-by-background shortcut eats button clicks — panel trap #2).
 private struct PinView: View {
     let image: NSImage
+    var feedback: PinFeedback
     let onCopy: () -> Void
     let onSave: () -> Void
     let onClose: () -> Void
@@ -146,7 +171,13 @@ private struct PinView: View {
                     .padding(.bottom, 10)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            if let message = feedback.message {
+                confirmation(message)
+                    .frame(maxHeight: .infinity, alignment: .center)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: feedback.message)
         .gesture(WindowDragGesture())
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
@@ -181,19 +212,36 @@ private struct PinView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(controlsBackground)
+        .background(scrim)
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
     }
 
-    @ViewBuilder
-    private var controlsBackground: some View {
-        if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.regular, in: .capsule)
-        } else {
-            Color.clear.background(.ultraThinMaterial)
+    /// "Saved" / "Copied": centered, same visual language as the chrome,
+    /// never intercepts the mouse.
+    private func confirmation(_ message: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .bold))
+            Text(message)
+                .font(.system(size: 12, weight: .semibold))
         }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(scrim)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        .allowsHitTesting(false)
+    }
+
+    /// Dark translucent backing under the white glyphs: blur keeps it
+    /// native, the black layer guarantees contrast — bare glass vanished
+    /// over light content (the chrome was white-on-white on a white window).
+    private var scrim: some View {
+        Color.black.opacity(0.45).background(.ultraThinMaterial)
     }
 
     private func controlButton(
