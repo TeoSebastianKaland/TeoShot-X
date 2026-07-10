@@ -84,13 +84,48 @@ final class PinWindowController {
             index: cascadeIndex
         )
         panel.setFrame(frame, display: false)
+        // Resize floor: a pin shrunk to a sliver is unfindable. Aspect lock
+        // keeps edge-resizes proportional to the capture, so the clear
+        // panel never grows invisible letterbox margins around the image.
+        panel.minSize = NSSize(width: 120, height: 90)
+        panel.contentAspectRatio = frame.size
         panel.contentView = FirstMouseHostingView(rootView: PinView(
             image: NSImage(cgImage: result.image, size: result.pointSize),
             feedback: feedback,
             onCopy: { [weak self] in self?.copy() },
             onSave: { [weak self] in self?.save() },
-            onClose: { [weak self] in self?.close() }
+            onClose: { [weak self] in self?.close() },
+            onResizeDrag: { [weak self] translation, ended in
+                self?.resizeDrag(translation: translation, ended: ended)
+            }
         ))
+    }
+
+    /// The grip's live resize. A borderless panel has no frame region, so
+    /// AppKit's .resizable edge bands never engage — the hover grip drives
+    /// the frame instead. Bottom-right grip semantics: the top-left corner
+    /// stays anchored; aspect is locked to the capture; floor matches
+    /// panel.minSize.
+    private var resizeAnchor: CGRect?
+    private func resizeDrag(translation: CGSize, ended: Bool) {
+        let anchor = resizeAnchor ?? panel.frame
+        resizeAnchor = anchor
+        let aspect = anchor.width / anchor.height
+        var width = max(120, anchor.width + translation.width)
+        var height = width / aspect
+        if height < 90 {
+            height = 90
+            width = height * aspect
+        }
+        let origin = CGPoint(
+            x: anchor.origin.x,
+            y: anchor.origin.y + anchor.height - height
+        )
+        panel.setFrame(
+            CGRect(origin: origin, size: CGSize(width: width, height: height)),
+            display: true
+        )
+        if ended { resizeAnchor = nil }
     }
 
     func show() {
@@ -131,7 +166,9 @@ final class PinPanel: NSPanel {
     init() {
         super.init(
             contentRect: .zero,
-            styleMask: [.borderless, .nonactivatingPanel],
+            // .resizable on a borderless panel = edge-drag resizing; the
+            // WindowDragGesture body-drag is untouched (edges vs interior).
+            styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -158,6 +195,8 @@ private struct PinView: View {
     let onCopy: () -> Void
     let onSave: () -> Void
     let onClose: () -> Void
+    /// Translation in points (down/right positive) + whether the drag ended.
+    let onResizeDrag: (CGSize, Bool) -> Void
 
     @State private var hovering = false
 
@@ -184,6 +223,13 @@ private struct PinView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
         )
+        .overlay(alignment: .bottomTrailing) {
+            if hovering {
+                resizeGrip
+                    .padding(5)
+                    .transition(.opacity)
+            }
+        }
         .background(
             AlwaysActiveHoverTracker { inside in
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -242,6 +288,28 @@ private struct PinView: View {
     /// over light content (the chrome was white-on-white on a white window).
     private var scrim: some View {
         Color.black.opacity(0.45).background(.ultraThinMaterial)
+    }
+
+    /// Bottom-right resize grip. A borderless panel gets no AppKit edge
+    /// bands, so this is THE resize affordance. High-priority so the
+    /// window-drag gesture can't claim the grab.
+    private var resizeGrip: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(scrim)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            .contentShape(Circle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { onResizeDrag($0.translation, false) }
+                    .onEnded { onResizeDrag($0.translation, true) }
+            )
+            .help("Resize")
+            .accessibilityLabel("Resize")
     }
 
     private func controlButton(
