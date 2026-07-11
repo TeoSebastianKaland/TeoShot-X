@@ -121,6 +121,13 @@ public final class SettingsStore {
         didSet { defaults.set(historyRetention.rawValue, forKey: Key.historyRetention) }
     }
 
+    /// Disk budget for history-owned full images (the editable-history
+    /// masters). Past it, the oldest full images are evicted — records and
+    /// thumbnails survive, those cells revert to reveal-only. Default 500MB.
+    public var historyImageBudgetBytes: Int {
+        didSet { defaults.set(historyImageBudgetBytes, forKey: Key.historyImageBudgetBytes) }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -178,6 +185,8 @@ public final class SettingsStore {
         }
         historyRetention = defaults.string(forKey: Key.historyRetention)
             .flatMap(HistoryRetention.init(rawValue:)) ?? .oneWeek
+        historyImageBudgetBytes = defaults.object(forKey: Key.historyImageBudgetBytes) as? Int
+            ?? CaptureHistoryStore.defaultFullImageBudgetBytes
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -209,6 +218,7 @@ public final class SettingsStore {
         static let webcamPositionX = "settings.webcamPositionX"
         static let webcamPositionY = "settings.webcamPositionY"
         static let historyRetention = "settings.historyRetention"
+        static let historyImageBudgetBytes = "settings.historyImageBudgetBytes"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

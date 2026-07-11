@@ -23,7 +23,8 @@ struct CaptureHistoryStoreTests {
         kind: HistoryItemKind = .area,
         at date: Date,
         duration: TimeInterval? = nil,
-        thumbnailSource: CGImage? = nil
+        thumbnailSource: CGImage? = nil,
+        fullImage: CaptureResult? = nil
     ) -> UUID {
         store.record(
             kind: kind,
@@ -32,7 +33,27 @@ struct CaptureHistoryStoreTests {
             pixelHeight: 600,
             duration: duration,
             thumbnailSource: thumbnailSource,
+            fullImage: fullImage,
             now: date
+        )
+    }
+
+    private func solidImage(width: Int = 64, height: Int = 64) -> CGImage {
+        let context = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
+    private func stillResult(at date: Date, width: Int = 64, height: Int = 64) -> CaptureResult {
+        CaptureResult(
+            image: solidImage(width: width, height: height),
+            scale: 2, capturedAt: date, kind: .area
         )
     }
 
@@ -230,6 +251,230 @@ struct CaptureHistoryStoreTests {
         )
         #expect(max(decoded.width, decoded.height) <= 320)
         #expect(decoded.width < width && decoded.height < height)
+    }
+
+    // MARK: - Full-image storage (editable history)
+
+    @Test func fullImageLandsOnDiskAfterDeliveryAlreadyReturned() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        let result = stillResult(at: Self.t0)
+
+        let id = insert(store, at: Self.t0, thumbnailSource: result.image, fullImage: result)
+
+        // record() already returned with the record inserted — delivery is
+        // never delayed by the encode. The detached write can't have landed
+        // yet: its completion needs the main actor, which this test holds.
+        #expect(store.records().count == 1)
+        #expect(store.records().first?.fullImageBytes == nil)
+
+        await store.waitForPendingFullImageWrites()
+
+        let record = try #require(store.records().first)
+        let bytes = try #require(record.fullImageBytes)
+        let url = store.fullImageURL(for: id)
+        #expect(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize == bytes)
+
+        // The file is a lossless master: PNG at native pixels with the true
+        // DPI embedded (144 at 2x — what slice 2's scale recovery reads).
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let props = try #require(
+            CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        )
+        #expect(props[kCGImagePropertyPixelWidth] as? Int == 64)
+        #expect(props[kCGImagePropertyPixelHeight] as? Int == 64)
+        #expect(props[kCGImagePropertyDPIWidth] as? Double == 144)
+    }
+
+    @Test func recordingsNeverStoreAFullImage() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+
+        let id = insert(
+            store, kind: .recording, at: Self.t0, duration: 2,
+            fullImage: stillResult(at: Self.t0)
+        )
+        await store.waitForPendingFullImageWrites()
+
+        #expect(store.records().first?.fullImageBytes == nil)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: id).path))
+    }
+
+    @Test func savedResolutionDeletesTheHistoryOwnedCopy() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let userFile = dir.appendingPathComponent("Users Shot.png")
+        try Data("user's pixels".utf8).write(to: userFile)
+
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        let id = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        await store.waitForPendingFullImageWrites()
+        #expect(store.records().first?.fullImageBytes != nil)
+
+        store.updateDisposition(id: id, .saved(userFile))
+
+        // The user's file is the master now; the history copy is gone.
+        #expect(store.records().first?.fullImageBytes == nil)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: id).path))
+        #expect(FileManager.default.fileExists(atPath: userFile.path))
+    }
+
+    @Test func savedResolutionBeatsAPendingWrite() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let userFile = dir.appendingPathComponent("Users Shot.png")
+        try Data("user's pixels".utf8).write(to: userFile)
+
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        let id = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        // Resolve .saved while the detached write is still in flight: the
+        // completion must notice and discard its own file.
+        store.updateDisposition(id: id, .saved(userFile))
+        await store.waitForPendingFullImageWrites()
+
+        #expect(store.records().first?.fullImageBytes == nil)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: id).path))
+        #expect(FileManager.default.fileExists(atPath: userFile.path))
+    }
+
+    @Test func timePruneDeletesHistoryImagesButNeverUserFiles() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let userFile = dir.appendingPathComponent("Kept Shot.png")
+        try Data("user's pixels".utf8).write(to: userFile)
+
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        store.retention = .oneDay
+        let unsaved = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        let saved = insert(store, at: Self.t0)
+        store.updateDisposition(id: saved, .saved(userFile))
+        await store.waitForPendingFullImageWrites()
+        #expect(FileManager.default.fileExists(atPath: store.fullImageURL(for: unsaved).path))
+
+        store.pruneExpired(now: Self.t0.addingTimeInterval(3 * 86_400))
+
+        #expect(store.records().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: unsaved).path))
+        #expect(FileManager.default.fileExists(atPath: userFile.path))
+    }
+
+    @Test func budgetEvictionDropsOldestToRevealOnlyKeepingRecordAndThumbnail() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+
+        var ids: [UUID] = []
+        for offset in [0.0, 60, 120] {
+            let date = Self.t0.addingTimeInterval(offset)
+            let result = stillResult(at: date)
+            ids.append(insert(store, at: date, thumbnailSource: result.image, fullImage: result))
+        }
+        await store.waitForPendingFullImageWrites()
+
+        // Newest-first records; budget fits exactly the two newest images.
+        let sizes = store.records().map { $0.fullImageBytes ?? 0 }
+        #expect(sizes.allSatisfy { $0 > 0 })
+        store.fullImageBudgetBytes = sizes[0] + sizes[1]
+
+        store.pruneExpired(now: Self.t0.addingTimeInterval(180))
+
+        let records = store.records()
+        #expect(records.count == 3)
+        let oldest = try #require(records.first { $0.recordID == ids[0] })
+        #expect(oldest.fullImageBytes == nil)
+        #expect(oldest.thumbnail != nil)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: ids[0]).path))
+        for kept in ids[1...] {
+            #expect(records.first { $0.recordID == kept }?.fullImageBytes != nil)
+            #expect(FileManager.default.fileExists(atPath: store.fullImageURL(for: kept).path))
+        }
+    }
+
+    @Test func retentionOffStillEnforcesTheBudgetAndPostsOnce() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        store.retention = .off
+        let old = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        insert(
+            store, at: Self.t0.addingTimeInterval(60),
+            fullImage: stillResult(at: Self.t0.addingTimeInterval(60))
+        )
+        await store.waitForPendingFullImageWrites()
+
+        let sizes = store.records().map { $0.fullImageBytes ?? 0 }
+        store.fullImageBudgetBytes = sizes[0]
+
+        final class Counter: @unchecked Sendable { var value = 0 }
+        let count = Counter()
+        let token = NotificationCenter.default.addObserver(
+            forName: CaptureHistoryStore.didChangeNotification, object: store, queue: nil
+        ) { _ in count.value += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        store.pruneExpired(now: Self.t0.addingTimeInterval(120))
+        #expect(store.records().count == 2)
+        #expect(store.records().first { $0.recordID == old }?.fullImageBytes == nil)
+        #expect(count.value == 1)
+
+        // Back under budget: the next prune is a silent no-op.
+        store.pruneExpired(now: Self.t0.addingTimeInterval(180))
+        #expect(count.value == 1)
+    }
+
+    @Test func deleteRemovesTheHistoryImageFile() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        let id = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        await store.waitForPendingFullImageWrites()
+        #expect(FileManager.default.fileExists(atPath: store.fullImageURL(for: id).path))
+
+        store.delete(id: id)
+
+        #expect(store.records().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.fullImageURL(for: id).path))
+    }
+
+    @Test func orphanSweepRemovesOnlyUnreferencedFiles() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        let live = insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        await store.waitForPendingFullImageWrites()
+
+        let orphan = dir.appendingPathComponent("\(UUID().uuidString).png")
+        try Data("stale pixels".utf8).write(to: orphan)
+        let junk = dir.appendingPathComponent("not-a-record.txt")
+        try Data("junk".utf8).write(to: junk)
+
+        store.sweepOrphanedImages()
+
+        #expect(FileManager.default.fileExists(atPath: store.fullImageURL(for: live).path))
+        #expect(!FileManager.default.fileExists(atPath: orphan.path))
+        #expect(!FileManager.default.fileExists(atPath: junk.path))
+    }
+
+    @Test func failedWriteDegradesToThumbnailOnlyWithoutBlockingDelivery() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // The images "directory" is an existing FILE: every write attempt
+        // fails at createDirectory. Delivery must not care.
+        let blocked = dir.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: blocked)
+        let result = stillResult(at: Self.t0)
+        insert(store, at: Self.t0, thumbnailSource: result.image, fullImage: result)
+        await store.waitForPendingFullImageWrites()
+
+        // A valid thumbnail-only record — no corruption, nothing on disk.
+        let record = try #require(store.records().first)
+        #expect(record.fullImageBytes == nil)
+        #expect(record.thumbnail != nil)
+        #expect(record.disposition == .pending)
     }
 
     // MARK: - Relaunch round-trip

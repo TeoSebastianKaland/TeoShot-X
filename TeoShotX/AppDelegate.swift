@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let store = try CaptureHistoryStore()
             store.retention = settings.historyRetention
+            store.fullImageBudgetBytes = settings.historyImageBudgetBytes
             return store
         } catch {
             log.error("history store unavailable: \(error)")
@@ -121,7 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // The retention contract's LAUNCH trigger (the insert trigger lives
         // in the store): expired records die before any UI can show them.
+        // The orphan sweep then reaps image files a crash or mid-flight
+        // delete left behind with no record.
         historyStore?.pruneExpired()
+        historyStore?.sweepOrphanedImages()
 
         // Drag-out temp files leak nothing: the launch sweep reaps any slot a
         // prior run's grace-delete missed (age-gated, so nothing in flight).
@@ -653,7 +657,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             capturedAt: result.capturedAt,
             pixelWidth: result.image.width,
             pixelHeight: result.image.height,
-            thumbnailSource: result.image
+            thumbnailSource: result.image,
+            fullImage: result
         )
         quickAccess.present(result, historyRecordID: recordID)
     }
