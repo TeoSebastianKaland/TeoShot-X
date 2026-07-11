@@ -211,10 +211,24 @@ public enum AnnotationRenderer {
 
     private static func draw(_ highlighter: HighlighterAnnotation, in context: CGContext) {
         context.setBlendMode(.multiply)
-        strokePolyline(
-            highlighter.points, color: highlighter.color, lineWidth: highlighter.lineWidth,
-            in: context
-        )
+        if let bars = highlighter.snappedRects, !bars.isEmpty {
+            // Word-snapped: one filled bar per crossed text line, in place
+            // of the stroke (the stroke is kept as the underlying gesture).
+            context.setFillColor(highlighter.color.cgColor)
+            for bar in bars where !bar.isEmpty {
+                let radius = min(3, bar.width / 2, bar.height / 2)
+                context.addPath(CGPath(
+                    roundedRect: bar, cornerWidth: radius, cornerHeight: radius,
+                    transform: nil
+                ))
+            }
+            context.fillPath()
+        } else {
+            strokePolyline(
+                highlighter.points, color: highlighter.color, lineWidth: highlighter.lineWidth,
+                in: context
+            )
+        }
     }
 
     private static func strokePolyline(

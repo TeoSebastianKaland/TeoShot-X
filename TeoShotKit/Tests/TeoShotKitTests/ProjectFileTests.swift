@@ -27,6 +27,10 @@ struct ProjectFileTests {
         document.add(.arrow(ArrowAnnotation(start: CGPoint(x: 1, y: 1), end: CGPoint(x: 9, y: 7))))
         document.add(.text(TextAnnotation(text: "hê“llo”", origin: CGPoint(x: 3, y: 3), fontSize: 21)))
         document.add(.highlighter(HighlighterAnnotation(points: [CGPoint(x: 0, y: 5), CGPoint(x: 12, y: 5)])))
+        document.add(.highlighter(HighlighterAnnotation(
+            points: [CGPoint(x: 1, y: 8), CGPoint(x: 14, y: 8)],
+            snappedRects: [CGRect(x: 0, y: 6, width: 16, height: 5)]
+        )))
         _ = document.addCounter(at: CGPoint(x: 6, y: 6))
         document.add(.blur(BlurAnnotation(rect: CGRect(x: 2, y: 2, width: 6, height: 4), radius: 8)))
         document.setCrop(CGRect(x: 1, y: 1, width: 15, height: 8))

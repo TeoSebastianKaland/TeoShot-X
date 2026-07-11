@@ -75,11 +75,16 @@ struct EditorCanvas: View {
                 .padding(18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: ui.tool) { _, _ in
+        .onChange(of: ui.tool) { _, tool in
             commitTextDraft()
             if case .idle = dragMode {} else {
                 dragMode = .idle
                 draft = nil
+            }
+            if tool == .highlighter {
+                // Pre-warm the session's one OCR pass so word boxes are
+                // ready by the first stroke; harmless no-op after the first.
+                session.prepareWordSnap()
             }
         }
     }
@@ -190,6 +195,7 @@ struct EditorCanvas: View {
                 draft = .freehand(f)
             } else if case .highlighter(var h)? = draft {
                 h.points = straight ? [start, current] : h.points + [current]
+                h.snappedRects = snappedRects(for: h)
                 draft = .highlighter(h)
             } else if let existing = draft {
                 draft = shaped(existing, from: start, to: current)
@@ -289,6 +295,21 @@ struct EditorCanvas: View {
             ui.selectedID = nil
             dragMode = .idle
         }
+    }
+
+    /// Live word-snap for the highlighter draft. nil (freehand) whenever ⌥
+    /// forces it, OCR results aren't in yet, or the stroke crosses no word
+    /// — the mandatory fallback ladder. Never waits on recognition.
+    private func snappedRects(for highlighter: HighlighterAnnotation) -> [CGRect]? {
+        guard !NSEvent.modifierFlags.contains(.option),
+              let lines = session.wordSnapLines, !lines.isEmpty else { return nil }
+        let rects = WordSnap.snapRects(
+            stroke: highlighter.points,
+            strokeWidth: highlighter.lineWidth,
+            lines: lines,
+            scale: session.document.scale
+        )
+        return rects.isEmpty ? nil : rects
     }
 
     // MARK: New annotations

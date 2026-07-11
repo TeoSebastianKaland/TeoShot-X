@@ -107,15 +107,21 @@ public struct HighlighterAnnotation: Codable, Equatable, Sendable {
     public var points: [CGPoint]
     public var color: AnnotationColor
     public var lineWidth: CGFloat
+    /// Word-snapped highlight bars (document points), one per text line the
+    /// stroke crossed. nil = freehand marker over `points`, exactly the
+    /// pre-snap behavior — and what any pre-snap project file decodes to.
+    public var snappedRects: [CGRect]?
 
     public init(
         id: UUID = UUID(), points: [CGPoint],
-        color: AnnotationColor = .highlighterYellow, lineWidth: CGFloat = 18
+        color: AnnotationColor = .highlighterYellow, lineWidth: CGFloat = 18,
+        snappedRects: [CGRect]? = nil
     ) {
         self.id = id
         self.points = points
         self.color = color
         self.lineWidth = lineWidth
+        self.snappedRects = snappedRects
     }
 }
 

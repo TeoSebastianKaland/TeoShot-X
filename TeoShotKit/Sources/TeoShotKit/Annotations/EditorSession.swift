@@ -41,6 +41,27 @@ public final class EditorSession {
     public var canUndo: Bool { history.canUndo }
     public var canRedo: Bool { history.canRedo }
 
+    // MARK: Highlighter word-snap
+
+    /// OCR word/line boxes for `document.original` (image-space pixels).
+    /// nil until recognition finishes; [] means it ran and found nothing
+    /// (or failed) — the highlighter stays freehand either way. `original`
+    /// is immutable, so one pass is valid for the whole session.
+    public private(set) var wordSnapLines: [RecognizedLine]?
+    private var wordSnapTask: Task<Void, Never>?
+
+    /// Kicks the session's single background OCR pass; idempotent, never
+    /// blocks. The canvas calls this when the highlighter tool is picked so
+    /// boxes are usually ready before the first stroke ends.
+    public func prepareWordSnap() {
+        guard wordSnapTask == nil else { return }
+        let image = document.original
+        wordSnapTask = Task { [weak self] in
+            let lines = (try? await TextRecognizer.recognize(in: image)) ?? []
+            self?.wordSnapLines = lines
+        }
+    }
+
     public func perform(_ mutation: (inout AnnotationDocument) -> Void) {
         history.perform(mutation)
     }

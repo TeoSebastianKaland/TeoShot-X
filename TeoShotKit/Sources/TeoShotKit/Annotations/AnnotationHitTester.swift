@@ -29,6 +29,11 @@ public enum AnnotationHitTester {
         case .freehand(let a):
             return hitsPolyline(a.points, lineWidth: a.lineWidth, point: point, tolerance: tolerance)
         case .highlighter(let a):
+            if let bars = a.snappedRects, !bars.isEmpty {
+                return bars.contains {
+                    $0.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+                }
+            }
             return hitsPolyline(a.points, lineWidth: a.lineWidth, point: point, tolerance: tolerance)
         case .text(let a):
             return AnnotationRenderer.bounds(of: a)

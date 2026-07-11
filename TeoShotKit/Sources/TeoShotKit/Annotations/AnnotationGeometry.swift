@@ -66,7 +66,11 @@ public enum AnnotationGeometry {
         case .freehand(let a):
             pointsBounds(a.points).insetBy(dx: -a.lineWidth / 2, dy: -a.lineWidth / 2)
         case .highlighter(let a):
-            pointsBounds(a.points).insetBy(dx: -a.lineWidth / 2, dy: -a.lineWidth / 2)
+            if let bars = a.snappedRects, !bars.isEmpty {
+                rectsUnion(bars)
+            } else {
+                pointsBounds(a.points).insetBy(dx: -a.lineWidth / 2, dy: -a.lineWidth / 2)
+            }
         case .text(let a):
             AnnotationRenderer.bounds(of: a)
         case .counter(let a):
@@ -90,7 +94,12 @@ public enum AnnotationGeometry {
         case .blur(let a): a.rect
         case .pixelate(let a): a.rect
         case .freehand(let a): pointsBounds(a.points)
-        case .highlighter(let a): pointsBounds(a.points)
+        case .highlighter(let a):
+            if let bars = a.snappedRects, !bars.isEmpty {
+                rectsUnion(bars)
+            } else {
+                pointsBounds(a.points)
+            }
         case .arrow, .line, .text, .counter: nil
         }
     }
@@ -120,7 +129,9 @@ public enum AnnotationGeometry {
         case .freehand(var a):
             a.points = a.points.map(shift); return .freehand(a)
         case .highlighter(var a):
-            a.points = a.points.map(shift); return .highlighter(a)
+            a.points = a.points.map(shift)
+            a.snappedRects = a.snappedRects?.map(shift)
+            return .highlighter(a)
         case .text(var a):
             a.origin = shift(a.origin); return .text(a)
         case .counter(var a):
@@ -143,7 +154,17 @@ public enum AnnotationGeometry {
         case .freehand(var a):
             a.points = scaled(a.points, into: newFrame); return .freehand(a)
         case .highlighter(var a):
-            a.points = scaled(a.points, into: newFrame); return .highlighter(a)
+            if let bars = a.snappedRects, !bars.isEmpty {
+                // Bars and points scale off the SAME basis (the bars' union,
+                // which is what resizableFrame hands the handles) so the
+                // hidden stroke stays registered with the visible bars.
+                let basis = rectsUnion(bars)
+                a.snappedRects = bars.map { mapped($0, from: basis, into: newFrame) }
+                a.points = a.points.map { mapped($0, from: basis, into: newFrame) }
+            } else {
+                a.points = scaled(a.points, into: newFrame)
+            }
+            return .highlighter(a)
         case .arrow, .line, .text, .counter:
             return annotation
         }
@@ -178,6 +199,30 @@ public enum AnnotationGeometry {
             maxX = max(maxX, p.x); maxY = max(maxY, p.y)
         }
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    private static func rectsUnion(_ rects: [CGRect]) -> CGRect {
+        rects.dropFirst().reduce(rects.first ?? .zero) { $0.union($1) }
+    }
+
+    /// Affine map of `basis` onto `frame`, applied to a point/rect. A
+    /// degenerate basis axis collapses to the frame's leading edge.
+    private static func mapped(_ p: CGPoint, from basis: CGRect, into frame: CGRect) -> CGPoint {
+        CGPoint(
+            x: basis.width > 0
+                ? frame.minX + (p.x - basis.minX) * frame.width / basis.width : frame.minX,
+            y: basis.height > 0
+                ? frame.minY + (p.y - basis.minY) * frame.height / basis.height : frame.minY
+        )
+    }
+
+    private static func mapped(_ r: CGRect, from basis: CGRect, into frame: CGRect) -> CGRect {
+        let origin = mapped(r.origin, from: basis, into: frame)
+        return CGRect(
+            x: origin.x, y: origin.y,
+            width: basis.width > 0 ? r.width * frame.width / basis.width : 0,
+            height: basis.height > 0 ? r.height * frame.height / basis.height : 0
+        )
     }
 
     private static func scaled(_ points: [CGPoint], into frame: CGRect) -> [CGPoint] {
