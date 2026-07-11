@@ -66,38 +66,37 @@ Later (M6, needs decision): cloud upload with shareable link.
   webcam; clicks/keystrokes overlay.
   - M3 DEBT (owner-approved deferral, 2026-07-06): clicks/keystrokes overlay was
     not built in M3. It needs a CGEventTap plus an Input Monitoring TCC grant — a
-    new permission domain the owner must approve. TRIGGER: must be scoped as an
-    explicit slice during M4 planning; M3 does not count as fully closed until it
-    ships or the owner explicitly cuts it from scope.
+    new permission domain the owner must approve. STILL OPEN after M4 and M5
+    (2026-07-11): must be scoped as an explicit slice at M6 planning; M3 does not
+    count as fully closed until it ships or the owner explicitly cuts it from scope.
 - M4 Precision + utility: freeze screen, self-timer, hide desktop icons, pin
   capture, OCR.
   - M4 DEBT (logged 2026-07-06): rare per-process Vision hiccup — one app
     instance returned 0 OCR lines on text-rich captures twice, unreproducible
     after relaunch (6/6 later runs fine). Remedy today: the "No text found"
-    toast + user retry. TRIGGER: investigate (retry-once fallback, or fast-
-    level rerun) if OCR-empty reports cluster.
-- M5 Scrolling capture + history: stitching engine (hardest feature — isolate it),
-  SwiftData history with retention + filtering.
-  - M5 TRACKED-NOT-SCHEDULED (logged 2026-07-08): history window doesn't
-    live-refresh while open (S4a refresh-on-show design) — dispositions
-    changing under an open window leave stale cell menus. Candidate for S5
-    or a later history slice.
-  - RESOLVED 2026-07-08 (S4c): history insert/disposition wiring —
-    record-at-delivery + QAO disposition updates shipped.
+    toast + user retry; since S10 (M5) the highlighter word-snap also degrades
+    gracefully to freehand when OCR returns nothing. TRIGGER: investigate
+    (retry-once fallback, or fast-level rerun) if OCR-empty reports cluster.
+- M5 Scrolling capture + history — DONE 2026-07-11. Delivered: scrolling capture
+  (S1-S2, stitching engine); the full history arc (store S3, browse UI S4a, cell
+  actions S4b, record-at-delivery + disposition wiring S4c, live-refresh S9);
+  drag-out overhaul (file-URL payload replacing promise-only, file-provider
+  crash fix, dead-promise cleanup); editor Done round-trip (annotated card back
+  to the stack); window-target recording with auto-stop-on-window-close; pin
+  punch-list (crash fix, chrome contrast scrim + pin-local save feedback,
+  small-pin default + hover resize grip); editor toolbar disambiguation (S8,
+  Save Project into overflow menu — closed the S6 confusability note);
+  highlighter word-snap (S10, snaps to OCR word runs, freehand fallback).
   - CLOSED 2026-07-08 (S5a, not reproducible): the M3-era "first click on a
     fresh never-key panel is swallowed" papercut. Instrumented replicas and
     real-app first-click tests fired correctly on all probed panels (QAO,
     pin; panel config exonerated for all four), and the owner's manual test
     confirmed first clicks act — with and without DockDoor running, ruling
-    it out as cause. No code changed; off the S5 cleanup list. Reopen only
-    with a concrete repro recipe (which panel, cursor path, what was clicked).
-  - S6 TRACKED-NOT-SCHEDULED (logged 2026-07-09): Editor toolbar — Save
-    Project (archivebox icon) is visually confusable with Save when the
-    toolbar collapses labels to "…" at natural widths; a deliberate
-    Save-Project click reads as Save. NOT a wiring bug — Save correctly
-    writes a flattened PNG and resolves .saved(url); the .teoshot bundle is
-    Save Project's correct output (verified S6). Candidate for a toolbar-
-    disambiguation slice (relabel / separate / prevent label collapse).
+    it out as cause. No code changed. Reopen only with a concrete repro
+    recipe (which panel, cursor path, what was clicked).
+  - CARRY-FORWARD (logged 2026-07-11, not blocking): GIF export fps and max
+    width are Kit constants, not user settings — candidate settings-slice
+    for a later milestone.
 - M6 Cloud sharing (design doc first, needs owner approval on backend).
 
 ## Gotchas (learned the hard way)
