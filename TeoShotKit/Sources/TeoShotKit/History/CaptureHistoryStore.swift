@@ -114,6 +114,14 @@ public final class CaptureHistoryStore {
     /// Hard cap for stored thumbnails.
     public static let thumbnailByteCap = 40 * 1024
 
+    /// Posted (main actor, no payload, object = the store) after any
+    /// mutation that actually changed the ledger — insert, disposition
+    /// update, delete, or a prune that removed something. No-op calls
+    /// (missing id, nothing expired) stay silent. Live UI subscribes to
+    /// this instead of reaching into SwiftData.
+    public static let didChangeNotification =
+        Notification.Name("CaptureHistoryStore.didChange")
+
     /// Synced from settings by the app layer.
     public var retention: HistoryRetention = .oneWeek
 
@@ -179,6 +187,7 @@ public final class CaptureHistoryStore {
         )
         context.insert(record)
         try? context.save()
+        postDidChange()
         return id
     }
 
@@ -197,6 +206,7 @@ public final class CaptureHistoryStore {
         case .annotated: record.dispositionRaw = "annotated"
         }
         try? context.save()
+        postDidChange()
     }
 
     // MARK: - Querying
@@ -219,6 +229,7 @@ public final class CaptureHistoryStore {
         guard let record = fetch(id: id) else { return }
         context.delete(record)
         try? context.save()
+        postDidChange()
     }
 
     // MARK: - Retention
@@ -237,6 +248,11 @@ public final class CaptureHistoryStore {
             context.delete(record)
         }
         try? context.save()
+        postDidChange()
+    }
+
+    private func postDidChange() {
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     private func fetch(id: UUID) -> CaptureHistoryRecord? {
