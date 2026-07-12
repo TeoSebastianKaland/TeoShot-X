@@ -2,22 +2,14 @@ import AppKit
 import SwiftUI
 import TeoShotKit
 
-/// What the click-to-preview overlay shows: the reconstructed master when
-/// one exists, else the thumbnail WITH the "not available" note — a blurry
-/// stand-in must never masquerade as the original.
-private struct HistoryPreview {
-    let image: NSImage
-    let isFallback: Bool
-}
-
 /// Capture history browser: day-grouped thumbnail grid with the
 /// All/Stills/Recordings filter, per-cell hover actions and drag-out, and
-/// a click-to-preview overlay.
+/// a click-to-preview overlay. The preview's STATE lives in the model
+/// (browse-session state the window controller clears on close); the view
+/// only renders it and routes dismissals.
 struct HistoryView: View {
     @Bindable var model: HistoryBrowserModel
     let settings: SettingsStore
-
-    @State private var preview: HistoryPreview?
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 220), spacing: 12)]
 
@@ -32,7 +24,7 @@ struct HistoryView: View {
                     grid
                 }
             }
-            if let preview {
+            if let preview = model.preview {
                 previewOverlay(preview)
                     .zIndex(1)
                     .transition(.opacity)
@@ -44,26 +36,12 @@ struct HistoryView: View {
 
     // MARK: - Click-to-preview
 
-    /// Full pixels when a master exists; the thumbnail plus an honest note
-    /// when it doesn't (evicted/legacy). A record with neither shows
-    /// nothing — there is nothing truthful to enlarge.
     private func openPreview(for item: HistoryCellModel) {
-        let content: HistoryPreview
-        if let result = model.reconstruct(item) {
-            content = HistoryPreview(
-                image: NSImage(cgImage: result.image, size: result.pointSize),
-                isFallback: false
-            )
-        } else if let thumbnail = item.thumbnail {
-            content = HistoryPreview(image: thumbnail, isFallback: true)
-        } else {
-            return
-        }
-        withAnimation(.easeOut(duration: 0.18)) { preview = content }
+        withAnimation(.easeOut(duration: 0.18)) { model.openPreview(for: item) }
     }
 
     private func closePreview() {
-        withAnimation(.easeOut(duration: 0.15)) { preview = nil }
+        withAnimation(.easeOut(duration: 0.15)) { model.closePreview() }
     }
 
     private func previewOverlay(_ content: HistoryPreview) -> some View {
@@ -89,6 +67,22 @@ struct HistoryView: View {
             }
             .padding(28)
             .allowsHitTesting(false)
+        }
+        // The visible way out (Esc and backdrop click both work, but a
+        // control must be discoverable — the red traffic light closes the
+        // whole window, which is not what "back to the grid" means).
+        .overlay(alignment: .topTrailing) {
+            Button(action: closePreview) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(HistoryGlass.capsule)
+            .padding(12)
+            .help("Close preview")
+            .accessibilityLabel("Close preview")
         }
         .background(EscapeCatcher { closePreview() })
     }

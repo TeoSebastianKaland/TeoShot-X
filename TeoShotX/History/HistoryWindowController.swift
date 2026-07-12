@@ -47,6 +47,10 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        // Invariant: showing History always lands on the grid. The close
+        // path clears the preview too; this guards the invariant even if
+        // a future path skips windowWillClose.
+        model.closePreview()
         model.refresh()
         subscribeToStore()
         // Cooperative activation (macOS 14+) denies a plain activate() for
@@ -84,6 +88,10 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // The preview is browse-session state and the session ends with
+        // the window: the hosting view (and its tree) survives a close,
+        // so anything not cleared HERE is resurrected on the next show().
+        model.closePreview()
         if let storeObserver {
             NotificationCenter.default.removeObserver(storeObserver)
             self.storeObserver = nil

@@ -65,6 +65,14 @@ struct HistoryDaySection: Identifiable {
     }
 }
 
+/// What the click-to-preview overlay shows: the reconstructed master when
+/// one exists, else the thumbnail WITH the fallback flag — a blurry
+/// stand-in must never masquerade as the original.
+struct HistoryPreview {
+    let image: NSImage
+    let isFallback: Bool
+}
+
 /// Read-only browse state: fetches through CaptureHistoryStore, maps to
 /// value models, groups by day. A nil store (container failed to open)
 /// degrades to a permanent empty state — browsing must never crash the app.
@@ -80,6 +88,12 @@ final class HistoryBrowserModel {
     /// app layer opens the (one and only) editor with it. Mirrors
     /// quickAccess.annotateHandler.
     @ObservationIgnored var editHandler: ((CaptureResult) -> Void)?
+
+    /// The open click-to-preview overlay, if any. Browse-SESSION state,
+    /// owned here (not view @State) so the window controller can clear it
+    /// when the session ends — a reopened History window must always land
+    /// on the grid, never a resurrected stale overlay.
+    private(set) var preview: HistoryPreview?
 
     private let store: CaptureHistoryStore?
 
@@ -205,5 +219,25 @@ final class HistoryBrowserModel {
             return url
         }
         return nil
+    }
+
+    // MARK: - Click-to-preview
+
+    /// Full pixels when a master exists; the thumbnail plus the honest
+    /// fallback flag when it doesn't (evicted/legacy). A record with
+    /// neither opens nothing — there is nothing truthful to enlarge.
+    func openPreview(for item: HistoryCellModel) {
+        if let result = reconstruct(item) {
+            preview = HistoryPreview(
+                image: NSImage(cgImage: result.image, size: result.pointSize),
+                isFallback: false
+            )
+        } else if let thumbnail = item.thumbnail {
+            preview = HistoryPreview(image: thumbnail, isFallback: true)
+        }
+    }
+
+    func closePreview() {
+        preview = nil
     }
 }
