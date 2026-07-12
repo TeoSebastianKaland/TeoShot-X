@@ -29,8 +29,8 @@ materials, translucency, spring animations. Polished, fast, invisible until need
   scattered in features.
 - Settings: single typed SettingsStore (UserDefaults-backed). Every behavior that
   CleanShot-class apps make configurable should be configurable here.
-- All processing on-device. OCR never leaves the machine. Cloud upload (M6) is
-  opt-in and isolated behind an Uploader protocol.
+- All processing on-device. OCR never leaves the machine. Cloud upload (deferred
+  indefinitely — see M6) would be opt-in and isolated behind an Uploader protocol.
 - Annotation documents are non-destructive: original bitmap + annotation layer list,
   serializable to a project file format (re-editable later).
 
@@ -52,7 +52,7 @@ always-on-top window, OCR text capture (select area → text to clipboard, on-de
 Organization: capture history (retention up to 1 month, filter by type,
 restore/delete), per-action configurable hotkeys, file naming templates, save
 location, format (PNG/JPEG), retina scaling options.
-Later (M6, needs decision): cloud upload with shareable link.
+Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition).
 
 ## Milestones (one at a time; do not start a milestone early)
 - M0 App shell: menu bar app, HotkeyRegistry, SettingsStore, permissions onboarding
@@ -97,7 +97,43 @@ Later (M6, needs decision): cloud upload with shareable link.
   - CARRY-FORWARD (logged 2026-07-11, not blocking): GIF export fps and max
     width are Kit constants, not user settings — candidate settings-slice
     for a later milestone.
-- M6 Cloud sharing (design doc first, needs owner approval on backend).
+- Editable history (post-M5 feature, DONE 2026-07-12, commits 07f9a06/bdd2cbb/
+  dbcdd2e). Any history cell with a surviving master opens in the annotation
+  editor, drags out as a file, and previews on click. Delivered:
+  - Full-image storage on disk (HistoryImages/<recordID>.png, path DERIVED
+    from the record ID, never stored) behind a configurable disk budget
+    (500MB default, historyImageBudgetBytes). Prune is two-pass: time
+    retention, then budget eviction — oldest full images drop to
+    thumbnail-only, the record survives → reveal-only.
+  - This REVERSES the S3 no-full-bitmaps rule FOR STORAGE ONLY. The 40KB
+    thumbnail cap is unchanged; SwiftData holds no image blobs beyond it.
+    Saved captures reference the user's own file — never a duplicate
+    (resolving .saved deletes the history copy).
+  - Click-into-editor: reconstruct a CaptureResult — image from savedPath
+    if extant, else the history master; scale recovered from embedded DPI
+    (CapturedImageLoader, no schema field). Same editor, same Done
+    round-trip; no second editor path.
+  - History-edit produces a NEW record (born pending on Done, resolved by
+    the card's exit; Save mints one resolved .saved). The original record's
+    disposition and file are NEVER mutated — rebinding would overwrite its
+    concluded disposition and orphan its file.
+  - Drag-out from history cells via the shared DragSourceView (file-URL
+    payload closure; QAO path unchanged; a drag cancels the click).
+  - Hover action row (Edit/Copy/Reveal) + click-to-preview overlay;
+    right-click menu retained unchanged.
+  - Honesty preserved: evicted/legacy cells show "Original no longer
+    available" — never resurrected, never upscaled from the thumbnail.
+- M6 REDEFINED (2026-07-12): cloud sharing is DEFERRED INDEFINITELY — not
+  the next milestone. Rationale: TeoShot X is a polished local-first Mac
+  utility / portfolio piece; a backend + auth + hosting cost + privacy/
+  liability surface is a disproportionate commitment for a solo dev with no
+  demand pulling for it. Reversible: reopen if TeoShot goes commercial and
+  users ask — the design-doc-first + owner-backend-approval gate still
+  applies in that future case.
+  M6 IS NOW "RELEASE READINESS": from "works on my machine" to "someone
+  else can install and use it." Scope TBD (packaging/notarization,
+  onboarding on a clean machine, settings completeness, deferred debt) —
+  slices not yet planned.
 
 ## Gotchas (learned the hard way)
 - Stale artifacts have caused wrong-target detours (2026-07-08: a July-4
