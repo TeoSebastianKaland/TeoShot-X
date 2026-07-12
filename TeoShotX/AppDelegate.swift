@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
     }()
-    private(set) lazy var history = HistoryWindowController(store: historyStore)
+    private(set) lazy var history = HistoryWindowController(store: historyStore, settings: settings)
 
     /// App-owned chrome stills must never show: the webcam bubble, every
     /// pinned capture, and a live countdown HUD. Recording streams

@@ -155,24 +155,46 @@ final class HistoryBrowserModel {
 
     // MARK: - Edit (editable history)
 
-    /// Opens the cell's master in the annotation editor: the user's saved
-    /// file when one exists (it is the master — including its scaling),
-    /// else the history-owned full image. Same click-time re-guard as the
-    /// file actions: masters can vanish between refresh and click (file
-    /// deleted, budget eviction) — a miss refreshes, never fabricates.
+    /// Opens the cell's master in the annotation editor. Same click-time
+    /// re-guard as the file actions: masters can vanish between refresh
+    /// and click (file deleted, budget eviction) — a miss refreshes,
+    /// never fabricates.
     func edit(_ item: HistoryCellModel) {
-        guard let url = editableMasterURL(of: item),
-              let kind = item.kind.captureKind,
-              let loaded = CapturedImageLoader.load(from: url) else {
+        guard let result = reconstruct(item) else {
             refresh()
             return
         }
-        editHandler?(CaptureResult(
+        editHandler?(result)
+    }
+
+    /// Copies the cell's master to the pasteboard — full pixels, exactly
+    /// like the card's Copy. Never falls back to the thumbnail: a copy
+    /// must be the capture, not a 320px preview of it.
+    func copy(_ item: HistoryCellModel) {
+        guard let result = reconstruct(item) else {
+            refresh()
+            return
+        }
+        CapturePasteboard.write(result)
+    }
+
+    /// Rebuilds a CaptureResult from the cell's master: the user's saved
+    /// file when extant (it is the master — including its scaling), else
+    /// the history-owned full image; scale from the file's embedded DPI.
+    /// Nil when no master exists — callers degrade honestly, never to the
+    /// thumbnail.
+    func reconstruct(_ item: HistoryCellModel) -> CaptureResult? {
+        guard let url = editableMasterURL(of: item),
+              let kind = item.kind.captureKind,
+              let loaded = CapturedImageLoader.load(from: url) else {
+            return nil
+        }
+        return CaptureResult(
             image: loaded.image,
             scale: loaded.scale,
             capturedAt: item.capturedAt,
             kind: kind
-        ))
+        )
     }
 
     private func editableMasterURL(of item: HistoryCellModel) -> URL? {

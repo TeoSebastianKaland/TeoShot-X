@@ -1,26 +1,96 @@
+import AppKit
 import SwiftUI
 import TeoShotKit
 
-/// Read-only capture history browser: day-grouped thumbnail grid with the
-/// All/Stills/Recordings filter. Deliberately inert this slice — cells are
-/// not buttons yet; reveal/reopen/delete arrive in S4b.
+/// What the click-to-preview overlay shows: the reconstructed master when
+/// one exists, else the thumbnail WITH the "not available" note — a blurry
+/// stand-in must never masquerade as the original.
+private struct HistoryPreview {
+    let image: NSImage
+    let isFallback: Bool
+}
+
+/// Capture history browser: day-grouped thumbnail grid with the
+/// All/Stills/Recordings filter, per-cell hover actions and drag-out, and
+/// a click-to-preview overlay.
 struct HistoryView: View {
     @Bindable var model: HistoryBrowserModel
+    let settings: SettingsStore
+
+    @State private var preview: HistoryPreview?
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 220), spacing: 12)]
 
     var body: some View {
-        VStack(spacing: 0) {
-            filterBar
-            Divider()
-            if model.sections.isEmpty {
-                emptyState
-            } else {
-                grid
+        ZStack {
+            VStack(spacing: 0) {
+                filterBar
+                Divider()
+                if model.sections.isEmpty {
+                    emptyState
+                } else {
+                    grid
+                }
+            }
+            if let preview {
+                previewOverlay(preview)
+                    .zIndex(1)
+                    .transition(.opacity)
             }
         }
         .frame(minWidth: 520, minHeight: 400)
         .onAppear { model.refresh() }
+    }
+
+    // MARK: - Click-to-preview
+
+    /// Full pixels when a master exists; the thumbnail plus an honest note
+    /// when it doesn't (evicted/legacy). A record with neither shows
+    /// nothing — there is nothing truthful to enlarge.
+    private func openPreview(for item: HistoryCellModel) {
+        let content: HistoryPreview
+        if let result = model.reconstruct(item) {
+            content = HistoryPreview(
+                image: NSImage(cgImage: result.image, size: result.pointSize),
+                isFallback: false
+            )
+        } else if let thumbnail = item.thumbnail {
+            content = HistoryPreview(image: thumbnail, isFallback: true)
+        } else {
+            return
+        }
+        withAnimation(.easeOut(duration: 0.18)) { preview = content }
+    }
+
+    private func closePreview() {
+        withAnimation(.easeOut(duration: 0.15)) { preview = nil }
+    }
+
+    private func previewOverlay(_ content: HistoryPreview) -> some View {
+        ZStack {
+            // The pin scrim's dim-plus-material recipe; a click anywhere
+            // that isn't chrome dismisses.
+            Color.black.opacity(0.45)
+                .background(.ultraThinMaterial)
+                .onTapGesture { closePreview() }
+            VStack(spacing: 12) {
+                Image(nsImage: content.image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
+                if content.isFallback {
+                    Label("Original not available — showing thumbnail", systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(HistoryGlass.capsule)
+                }
+            }
+            .padding(28)
+            .allowsHitTesting(false)
+        }
+        .background(EscapeCatcher { closePreview() })
     }
 
     private var filterBar: some View {
@@ -45,8 +115,13 @@ struct HistoryView: View {
                 ForEach(model.sections) { section in
                     Section {
                         ForEach(section.items) { item in
-                            HistoryCell(item: item)
-                                .contextMenu { cellMenu(for: item) }
+                            HistoryCell(
+                                item: item,
+                                model: model,
+                                options: settings.saveOptions,
+                                onPreview: { openPreview(for: item) }
+                            )
+                            .contextMenu { cellMenu(for: item) }
                         }
                     } header: {
                         Text(section.title)
@@ -131,9 +206,15 @@ struct HistoryView: View {
 }
 
 /// One capture: thumbnail (or kind glyph while none exists), kind + time,
-/// duration badge on recordings.
+/// duration badge on recordings. Hover fades in the action row; a click
+/// on the thumbnail previews; a drag drags the master out as a file.
 private struct HistoryCell: View {
     let item: HistoryCellModel
+    let model: HistoryBrowserModel
+    let options: SaveOptions
+    let onPreview: () -> Void
+
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -152,6 +233,7 @@ private struct HistoryCell: View {
             }
             .padding(.horizontal, 2)
         }
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
     }
@@ -181,6 +263,13 @@ private struct HistoryCell: View {
                     .strokeBorder(.separator, lineWidth: 1)
             }
 
+            // Drag + click arbitration lives in the shared drag engine: a
+            // real drag exports the master, a mere click previews.
+            HistoryCellDragSource(
+                item: item, model: model, options: options, onClick: onPreview
+            )
+            .frame(height: 104)
+
             if let duration = item.duration {
                 Text(RecordingTimeFormat.minutesSeconds(duration))
                     .font(.caption2.weight(.semibold))
@@ -189,8 +278,56 @@ private struct HistoryCell: View {
                     .padding(.vertical, 3)
                     .background(.ultraThinMaterial, in: Capsule())
                     .padding(6)
+                    .allowsHitTesting(false)
             }
         }
+        // An overlay never participates in layout: icons appearing cannot
+        // reflow the grid. Top-trailing keeps clear of the duration badge.
+        .overlay(alignment: .topTrailing) { hoverActions }
+    }
+
+    /// Hover-only action row: same functions as the context menu, same
+    /// enabled-state honesty. Hidden from hit-testing while invisible so
+    /// it can never swallow a drag or click.
+    private var hoverActions: some View {
+        HStack(spacing: 2) {
+            hoverButton("Edit", systemImage: "pencil.and.outline", enabled: item.isEditable) {
+                model.edit(item)
+            }
+            hoverButton("Copy", systemImage: "doc.on.doc", enabled: item.isEditable) {
+                model.copy(item)
+            }
+            hoverButton(
+                "Reveal in Finder", systemImage: "magnifyingglass",
+                enabled: item.savedURL != nil && item.fileExists
+            ) {
+                model.reveal(item)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 3)
+        .background(HistoryGlass.capsule)
+        .padding(6)
+        .opacity(hovering ? 1 : 0)
+        .allowsHitTesting(hovering)
+        .animation(.easeOut(duration: 0.15), value: hovering)
+    }
+
+    private func hoverButton(
+        _ label: String, systemImage: String, enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 24, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private var accessibilitySummary: String {
@@ -203,6 +340,63 @@ private struct HistoryCell: View {
             parts.append("\(Int(duration.rounded())) seconds")
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// The app's Liquid Glass idiom (Toast/Countdown/Webcam pattern): real
+/// glass on macOS 26, ultra-thin material below.
+private enum HistoryGlass {
+    @ViewBuilder
+    static var capsule: some View {
+        if #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: .capsule)
+        } else {
+            Color.clear.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+}
+
+/// Window-local Esc monitor for the preview's lifetime — the editor's
+/// key-monitor pattern scoped to a view: installed when the overlay joins
+/// a window, removed when it leaves, swallowing only Esc in this window.
+private struct EscapeCatcher: NSViewRepresentable {
+    let onEscape: () -> Void
+
+    func makeNSView(context: Context) -> EscView {
+        EscView(onEscape: onEscape)
+    }
+
+    func updateNSView(_ view: EscView, context: Context) {
+        view.onEscape = onEscape
+    }
+
+    final class EscView: NSView {
+        var onEscape: () -> Void
+        private var monitor: Any?
+
+        init(onEscape: @escaping () -> Void) {
+            self.onEscape = onEscape
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil, monitor == nil {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                    guard let self, event.window === self.window, event.keyCode == 53 else {
+                        return event
+                    }
+                    self.onEscape()
+                    return nil
+                }
+            } else if window == nil, let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+        }
     }
 }
 

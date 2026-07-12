@@ -25,7 +25,7 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
         set { model.editHandler = newValue }
     }
 
-    init(store: CaptureHistoryStore?) {
+    init(store: CaptureHistoryStore?, settings: SettingsStore) {
         self.store = store
         model = HistoryBrowserModel(store: store)
         window = NSWindow(
@@ -37,7 +37,9 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
         window.title = "History"
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 520, height: 400)
-        window.contentViewController = NSHostingController(rootView: HistoryView(model: model))
+        window.contentViewController = NSHostingController(
+            rootView: HistoryView(model: model, settings: settings)
+        )
         window.setContentSize(NSSize(width: 760, height: 540))
         window.center()
         super.init()
