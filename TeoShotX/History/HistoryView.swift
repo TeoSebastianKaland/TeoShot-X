@@ -63,12 +63,28 @@ struct HistoryView: View {
         }
     }
 
-    /// Three states: saved + extant file (full menu), saved + missing file
-    /// (disabled Reveal/Open with an explanation), never-saved (Remove only —
-    /// nothing was on disk, so no file actions to degrade). Remove targets
-    /// the RECORD; the wording must never read as file deletion.
+    /// Stills lead with Edit, enabled only while a master exists on disk
+    /// (the saved file, or the history-owned full image). An evicted or
+    /// legacy cell keeps a DISABLED Edit with "Original no longer
+    /// available" — visible but not resurrectable, same honesty as the
+    /// missing-file state. Saved cells keep Reveal/Open (disabled with an
+    /// explanation when the file vanished); recordings are unchanged.
+    /// Remove targets the RECORD; the wording must never read as file
+    /// deletion.
     @ViewBuilder
     private func cellMenu(for item: HistoryCellModel) -> some View {
+        if item.kind.isStill {
+            Button("Edit", systemImage: "pencil.and.outline") {
+                model.edit(item)
+            }
+            .disabled(!item.isEditable)
+            if !item.isEditable, item.savedURL == nil {
+                Text("Original no longer available")
+            }
+            if item.savedURL == nil {
+                Divider()
+            }
+        }
         if item.savedURL != nil {
             Button("Reveal in Finder", systemImage: "magnifyingglass") {
                 model.reveal(item)

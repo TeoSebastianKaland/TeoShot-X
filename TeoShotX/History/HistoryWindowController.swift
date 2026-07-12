@@ -18,6 +18,13 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
     /// also keeps the refresh out of the mutating event cycle.
     private var needsRefresh = false
 
+    /// Edit-from-history, forwarded to the browse model (mirrors
+    /// quickAccess.annotateHandler): AppDelegate opens the one editor.
+    var editHandler: ((CaptureResult) -> Void)? {
+        get { model.editHandler }
+        set { model.editHandler = newValue }
+    }
+
     init(store: CaptureHistoryStore?) {
         self.store = store
         model = HistoryBrowserModel(store: store)

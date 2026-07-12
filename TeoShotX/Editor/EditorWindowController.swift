@@ -10,7 +10,9 @@ enum EditorOutcome {
     /// Done: annotations baked; the flattened image returns to the stack.
     case done(CaptureResult)
     /// Saved to disk and closed; resolves the card's record to `.saved`.
-    case saved(URL)
+    /// Carries the flattened result too, so an unbound (history-originated)
+    /// editor can mint its new record — card-bound editors ignore it.
+    case saved(URL, CaptureResult)
     /// Closed without Done: the original, un-annotated card returns
     /// unchanged. Nil for a disk-opened project — there was no card.
     case cancelled(original: CaptureResult?)
@@ -124,7 +126,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
                 log.info("editor saved: \(url.path)")
                 // Resolve the card's record to .saved (the disposition the
                 // editor could not reach before it carried the record).
-                finish(.saved(url))
+                finish(.saved(url, flattened))
             } catch {
                 log.error("editor save failed: \(error)")
             }

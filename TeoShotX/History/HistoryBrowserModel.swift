@@ -36,6 +36,19 @@ struct HistoryCellModel: Identifiable {
     /// Whether `savedURL` pointed at a real file as of the last refresh.
     /// Actions re-check at click time — this drives the menu's enabled state.
     let fileExists: Bool
+    /// The history-owned full-image master, if the record has one.
+    let fullImageURL: URL?
+    /// Whether `fullImageURL` pointed at a real file as of the last refresh.
+    let fullImageExists: Bool
+
+    /// Whether Edit is actionable as of the last refresh: a still with
+    /// SOME master on disk — the user's saved file, or the history-owned
+    /// full image. Never true from a thumbnail alone (evicted/legacy cells
+    /// are reveal-only; the preview is not a master). `edit(_:)` re-checks
+    /// at click time.
+    var isEditable: Bool {
+        kind.isStill && ((savedURL != nil && fileExists) || (fullImageURL != nil && fullImageExists))
+    }
 }
 
 /// One day's captures, newest day first, items newest first within.
@@ -63,6 +76,11 @@ final class HistoryBrowserModel {
     }
     private(set) var sections: [HistoryDaySection] = []
 
+    /// Edit-from-history: receives the reconstructed CaptureResult; the
+    /// app layer opens the (one and only) editor with it. Mirrors
+    /// quickAccess.annotateHandler.
+    @ObservationIgnored var editHandler: ((CaptureResult) -> Void)?
+
     private let store: CaptureHistoryStore?
 
     init(store: CaptureHistoryStore?) {
@@ -76,6 +94,8 @@ final class HistoryBrowserModel {
         }
         let cells = store.records(stillsOnly: filter.stillsOnly).map { record in
             let savedURL: URL? = if case .saved(let url) = record.disposition { url } else { nil }
+            let fullImageURL: URL? = record.fullImageBytes != nil
+                ? store.fullImageURL(for: record.recordID) : nil
             return HistoryCellModel(
                 id: record.recordID,
                 kind: record.kind,
@@ -85,7 +105,10 @@ final class HistoryBrowserModel {
                 duration: record.duration,
                 thumbnail: record.thumbnail.flatMap(NSImage.init(data:)),
                 savedURL: savedURL,
-                fileExists: savedURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+                fileExists: savedURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+                fullImageURL: fullImageURL,
+                fullImageExists: fullImageURL
+                    .map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             )
         }
         // Store order is newest-first; grouping must keep it in both axes.
@@ -128,5 +151,37 @@ final class HistoryBrowserModel {
             return nil
         }
         return url
+    }
+
+    // MARK: - Edit (editable history)
+
+    /// Opens the cell's master in the annotation editor: the user's saved
+    /// file when one exists (it is the master — including its scaling),
+    /// else the history-owned full image. Same click-time re-guard as the
+    /// file actions: masters can vanish between refresh and click (file
+    /// deleted, budget eviction) — a miss refreshes, never fabricates.
+    func edit(_ item: HistoryCellModel) {
+        guard let url = editableMasterURL(of: item),
+              let kind = item.kind.captureKind,
+              let loaded = CapturedImageLoader.load(from: url) else {
+            refresh()
+            return
+        }
+        editHandler?(CaptureResult(
+            image: loaded.image,
+            scale: loaded.scale,
+            capturedAt: item.capturedAt,
+            kind: kind
+        ))
+    }
+
+    private func editableMasterURL(of item: HistoryCellModel) -> URL? {
+        if let url = item.savedURL, FileManager.default.fileExists(atPath: url.path) {
+            return url
+        }
+        if let url = item.fullImageURL, FileManager.default.fileExists(atPath: url.path) {
+            return url
+        }
+        return nil
     }
 }

@@ -86,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickAccess.annotateHandler = { [weak self] result, recordID in
             self?.openEditor(for: result, recordID: recordID)
         }
+        history.editHandler = { [weak self] result in
+            self?.openHistoryEditor(for: result)
+        }
         recording.deliver = { [weak self] result in
             self?.deliverRecording(result)
         }
@@ -145,6 +148,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         register(EditorWindowController(result: result, settings: settings), recordID: recordID)
     }
 
+    /// Edit from history: the editor opens UNBOUND — no originating card,
+    /// no record binding. Done delivers a NEW capture through the normal
+    /// pipeline (its own record, born pending); Save mints a new record
+    /// resolved .saved; cancel just closes (the openProject precedent).
+    /// The ORIGINAL record is never rebound: rebinding would overwrite its
+    /// concluded disposition and orphan its saved file.
+    func openHistoryEditor(for result: CaptureResult) {
+        register(
+            EditorWindowController(session: EditorSession(result: result), settings: settings),
+            recordID: nil,
+            doneDeliversNewCapture: true
+        )
+    }
+
     /// Reopen a .teoshot project for further editing.
     func openProject() {
         let panel = NSOpenPanel()
@@ -177,7 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func register(_ editor: EditorWindowController, recordID: UUID?) {
+    /// `doneDeliversNewCapture` marks a history-originated editor: it has
+    /// no card and no record, so Done routes through deliver() (new record,
+    /// full S4c lifecycle) and Save mints a new record resolved .saved.
+    private func register(
+        _ editor: EditorWindowController, recordID: UUID?,
+        doneDeliversNewCapture: Bool = false
+    ) {
         editor.onClose = { [weak self] id in self?.editors[id] = nil }
         // The editor hands its outcome back here (mirrors the trim window):
         // Done re-presents the baked card, cancel re-presents the original,
@@ -188,10 +211,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             switch outcome {
             case .done(let baked):
-                self.quickAccess.present(baked, historyRecordID: recordID)
-            case .saved(let url):
+                if doneDeliversNewCapture {
+                    self.deliver(baked)
+                } else {
+                    self.quickAccess.present(baked, historyRecordID: recordID)
+                }
+            case .saved(let url, let flattened):
                 if let recordID {
                     self.historyStore?.updateDisposition(id: recordID, .saved(url))
+                } else if doneDeliversNewCapture {
+                    self.recordHistoryEditorSave(flattened, at: url)
                 }
             case .cancelled(let original):
                 if let original {
@@ -201,6 +230,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         editors[editor.id] = editor
         editor.show()
+    }
+
+    /// A history-originated editor saved straight to disk: mint the NEW
+    /// record — the fresh-capture lifecycle, just resolved immediately.
+    /// No full-image copy; the user's file is the master from birth
+    /// (matching the saved-resolution dedupe).
+    private func recordHistoryEditorSave(_ flattened: CaptureResult, at url: URL) {
+        guard let store = historyStore else { return }
+        let id = store.record(
+            kind: HistoryItemKind(captureKind: flattened.kind),
+            capturedAt: flattened.capturedAt,
+            pixelWidth: flattened.image.width,
+            pixelHeight: flattened.image.height,
+            thumbnailSource: flattened.image
+        )
+        store.updateDisposition(id: id, .saved(url))
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

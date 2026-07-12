@@ -19,6 +19,19 @@ public enum HistoryItemKind: String, Codable, CaseIterable, Sendable {
 
     /// Stills vs recordings — the browse filter's axis.
     public var isStill: Bool { self != .recording }
+
+    /// The inverse of `init(captureKind:)`: stills map back 1:1 so a
+    /// history record can rebuild a CaptureResult; recordings have no
+    /// capture kind (and no editor).
+    public var captureKind: CaptureKind? {
+        switch self {
+        case .area: .area
+        case .window: .window
+        case .fullscreen: .fullscreen
+        case .scrolling: .scrolling
+        case .recording: nil
+        }
+    }
 }
 
 /// How the capture left the Quick Access stack.
