@@ -8,6 +8,7 @@ struct HotkeySettingsTab: View {
         Form {
             Section("Capture") {
                 recorderRow("Capture Area", action: .captureArea)
+                recorderRow("Capture Previous Area", action: .capturePreviousArea)
                 recorderRow("Capture Window", action: .captureWindow)
                 recorderRow("Capture Fullscreen", action: .captureFullscreen)
                 recorderRow("Capture Text", action: .captureText)

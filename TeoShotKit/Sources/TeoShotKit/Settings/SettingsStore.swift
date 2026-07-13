@@ -139,6 +139,20 @@ public final class SettingsStore {
         didSet { defaults.set(gifMaxWidthPixels, forKey: Key.gifMaxWidthPixels) }
     }
 
+    /// The last successful area-capture selection; nil until the first
+    /// area capture lands. Backs "Capture Previous Area" — the app layer
+    /// validates display fit before re-firing.
+    public var lastAreaCaptureRegion: AreaCaptureRegion? {
+        didSet {
+            if let lastAreaCaptureRegion,
+               let data = try? JSONEncoder().encode(lastAreaCaptureRegion) {
+                defaults.set(data, forKey: Key.lastAreaCaptureRegion)
+            } else {
+                defaults.removeObject(forKey: Key.lastAreaCaptureRegion)
+            }
+        }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -205,6 +219,8 @@ public final class SettingsStore {
         gifFramesPerSecond = (storedFPS ?? 0) > 0 ? storedFPS! : gifDefaults.framesPerSecond
         let storedWidth = defaults.object(forKey: Key.gifMaxWidthPixels) as? Int
         gifMaxWidthPixels = (storedWidth ?? 0) > 0 ? storedWidth! : Int(gifDefaults.maxWidth)
+        lastAreaCaptureRegion = defaults.data(forKey: Key.lastAreaCaptureRegion)
+            .flatMap { try? JSONDecoder().decode(AreaCaptureRegion.self, from: $0) }
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -239,6 +255,7 @@ public final class SettingsStore {
         static let historyImageBudgetBytes = "settings.historyImageBudgetBytes"
         static let gifFramesPerSecond = "settings.gifFramesPerSecond"
         static let gifMaxWidthPixels = "settings.gifMaxWidthPixels"
+        static let lastAreaCaptureRegion = "settings.lastAreaCaptureRegion"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

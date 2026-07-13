@@ -23,8 +23,10 @@ struct TeoShotXApp: App {
             StatusMenu(
                 permissions: appDelegate.permissions,
                 recording: appDelegate.recording,
+                settings: appDelegate.settings,
                 showOnboarding: { appDelegate.showOnboarding() },
                 captureArea: { appDelegate.captureArea() },
+                capturePreviousArea: { appDelegate.capturePreviousArea() },
                 captureWindow: { appDelegate.captureWindow() },
                 captureFullscreen: { appDelegate.captureFullscreen() },
                 captureAreaWithTimer: { appDelegate.captureAreaWithTimer(seconds: $0) },

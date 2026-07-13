@@ -7,6 +7,7 @@ public struct HotkeyActionID: RawRepresentable, Hashable, Codable, Sendable {
 
 public extension HotkeyActionID {
     static let captureArea = HotkeyActionID(rawValue: "captureArea")
+    static let capturePreviousArea = HotkeyActionID(rawValue: "capturePreviousArea")
     static let captureWindow = HotkeyActionID(rawValue: "captureWindow")
     static let captureFullscreen = HotkeyActionID(rawValue: "captureFullscreen")
     static let recordScreen = HotkeyActionID(rawValue: "recordScreen")
@@ -21,6 +22,7 @@ public extension HotkeyCombo {
     /// screenshot keys without colliding with ⇧⌘3/4/5.
     static let defaultBindings: [HotkeyActionID: HotkeyCombo] = [
         .captureArea: HotkeyCombo(keyCode: 21, modifiers: [.option, .shift]), // ⌥⇧4
+        .capturePreviousArea: HotkeyCombo(keyCode: 18, modifiers: [.option, .shift]), // ⌥⇧1
         .captureWindow: HotkeyCombo(keyCode: 23, modifiers: [.option, .shift]), // ⌥⇧5
         .captureFullscreen: HotkeyCombo(keyCode: 20, modifiers: [.option, .shift]), // ⌥⇧3
         .recordScreen: HotkeyCombo(keyCode: 22, modifiers: [.option, .shift]), // ⌥⇧6

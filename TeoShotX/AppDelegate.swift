@@ -62,6 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setHandler(for: .captureArea) { [weak self] in
             self?.captureArea()
         }
+        hotkeys.setHandler(for: .capturePreviousArea) { [weak self] in
+            self?.capturePreviousArea()
+        }
         hotkeys.setHandler(for: .captureWindow) { [weak self] in
             self?.captureWindow()
         }
@@ -377,11 +380,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             )
                         }
                         let result = try await self.captureEngine.perform(capturer)
+                        // Only a capture that actually landed becomes the
+                        // re-fire target; a failure keeps the last good one.
+                        self.settings.lastAreaCaptureRegion = AreaCaptureRegion(
+                            displayID: selection.displayID, sourceRect: selection.sourceRect
+                        )
                         self.deliver(result)
                     } catch {
                         self.log.error("area capture failed: \(error)")
                     }
                 }
+            }
+        }
+    }
+
+    /// Re-grabs the last area selection with no selection UI — same
+    /// AreaCapture, same delivery. Refuses (toast, region kept) when no
+    /// region exists or it no longer fits the current displays: a stale
+    /// region may fit again after re-docking, and clipping or remapping
+    /// would capture content the user never chose.
+    func capturePreviousArea() {
+        guard permissions.screenRecordingGranted else {
+            showOnboarding()
+            return
+        }
+        guard let region = settings.lastAreaCaptureRegion else {
+            toast.show(icon: "rectangle.dashed", message: "No previous area captured yet")
+            return
+        }
+        let screen = NSScreen.screens.first { $0.displayID == region.displayID }
+        guard let screen, region.fits(inDisplaySizePoints: screen.frame.size) else {
+            toast.show(
+                icon: "exclamationmark.triangle",
+                message: "Previous area doesn't fit the current displays"
+            )
+            return
+        }
+        Task {
+            do {
+                let result = try await captureEngine.perform(AreaCapture(
+                    displayID: region.displayID,
+                    sourceRect: region.sourceRect,
+                    excludedWindowIDs: stillCaptureExclusions,
+                    hidesDesktopIcons: settings.hidesDesktopIconsDuringCapture
+                ))
+                deliver(result)
+            } catch {
+                log.error("previous-area capture failed: \(error)")
             }
         }
     }
@@ -438,6 +483,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             excludedWindowIDs: self.stillCaptureExclusions,
                             hidesDesktopIcons: self.settings.hidesDesktopIconsDuringCapture
                         ))
+                        self.settings.lastAreaCaptureRegion = AreaCaptureRegion(
+                            displayID: selection.displayID, sourceRect: selection.sourceRect
+                        )
                         self.deliver(result)
                     } catch {
                         self.log.error("timed area capture failed: \(error)")

@@ -7,8 +7,10 @@ import TeoShotKit
 struct StatusMenu: View {
     var permissions: PermissionsModel
     var recording: RecordingController
+    var settings: SettingsStore
     var showOnboarding: () -> Void
     var captureArea: () -> Void
+    var capturePreviousArea: () -> Void
     var captureWindow: () -> Void
     var captureFullscreen: () -> Void
     var captureAreaWithTimer: (Int) -> Void
@@ -44,6 +46,10 @@ struct StatusMenu: View {
             captureArea()
         }
         .disabled(!permissions.screenRecordingGranted)
+        Button("Capture Previous Area", systemImage: "arrow.counterclockwise.square") {
+            capturePreviousArea()
+        }
+        .disabled(!permissions.screenRecordingGranted || settings.lastAreaCaptureRegion == nil)
         Button("Capture Window", systemImage: "macwindow") {
             captureWindow()
         }

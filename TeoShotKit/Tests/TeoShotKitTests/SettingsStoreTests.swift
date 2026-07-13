@@ -164,6 +164,54 @@ struct SettingsStoreTests {
         suite.removePersistentDomain(forName: suiteName)
     }
 
+    @Test func lastAreaCaptureRegionRoundTripAndClear() {
+        let suiteName = "SettingsAreaRegionTest"
+        let suite = freshSuite(suiteName)
+
+        let first = SettingsStore(defaults: suite)
+        #expect(first.lastAreaCaptureRegion == nil)
+        let region = AreaCaptureRegion(
+            displayID: 69734662,
+            sourceRect: CGRect(x: 120, y: 80, width: 640, height: 400)
+        )
+        first.lastAreaCaptureRegion = region
+
+        let second = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(second.lastAreaCaptureRegion == region)
+
+        second.lastAreaCaptureRegion = nil
+        let third = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(third.lastAreaCaptureRegion == nil)
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func corruptStoredRegionFallsBackToNil() {
+        let suiteName = "SettingsAreaRegionCorruptTest"
+        let suite = freshSuite(suiteName)
+        suite.set(Data("not json".utf8), forKey: "settings.lastAreaCaptureRegion")
+
+        let store = SettingsStore(defaults: suite)
+        #expect(store.lastAreaCaptureRegion == nil)
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func areaRegionFitsCheck() {
+        let display = CGSize(width: 1512, height: 982)
+        func region(_ rect: CGRect) -> AreaCaptureRegion {
+            AreaCaptureRegion(displayID: 1, sourceRect: rect)
+        }
+        // Interior and exact-fit rects pass.
+        #expect(region(CGRect(x: 100, y: 100, width: 400, height: 300)).fits(inDisplaySizePoints: display))
+        #expect(region(CGRect(x: 0, y: 0, width: 1512, height: 982)).fits(inDisplaySizePoints: display))
+        // Any overhang, negative origin, or empty rect refuses.
+        #expect(!region(CGRect(x: 1200, y: 100, width: 400, height: 300)).fits(inDisplaySizePoints: display))
+        #expect(!region(CGRect(x: 100, y: 900, width: 100, height: 100)).fits(inDisplaySizePoints: display))
+        #expect(!region(CGRect(x: -10, y: 10, width: 100, height: 100)).fits(inDisplaySizePoints: display))
+        #expect(!region(CGRect(x: 10, y: 10, width: 0, height: 100)).fits(inDisplaySizePoints: display))
+    }
+
     @Test func mutationsAreObservable() async {
         let store = SettingsStore(defaults: freshSuite("SettingsObservationTest"))
 
