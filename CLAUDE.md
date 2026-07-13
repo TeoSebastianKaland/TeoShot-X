@@ -20,11 +20,18 @@ materials, translucency, spring animations. Polished, fast, invisible until need
 
 ## Architecture invariants
 - Menu bar app (LSUIElement). No dock icon, no main window.
-- Every capture flows through one pipeline: CaptureEngine → CaptureResult →
-  QuickAccessOverlay → (save | copy | annotate | pin | share). No feature bypasses it.
-- CaptureEngine is protocol-driven: AreaCapture, WindowCapture, FullscreenCapture,
-  ScrollingCapture, RecordingCapture all implement one Capturable protocol. UI never
-  talks to ScreenCaptureKit directly.
+- Every capture flows through one delivery pipeline: capture → CaptureResult
+  (RecordingResult for recordings) → Quick Access Overlay
+  (QuickAccessOverlayController) → (save | copy | annotate | pin | share). No
+  feature bypasses it.
+- Still captures are protocol-driven: AreaCapture, WindowCapture,
+  FullscreenCapture, FrozenAreaCapture implement one Capturable protocol, run via
+  CaptureEngine.perform. Scrolling (ScrollCaptureSession) and recording
+  (RecordingSession) are session types that deliver into the same pipeline.
+- Framework isolation (stated precisely, 2026-07-13): ScreenCaptureKit, Vision,
+  and SwiftData are fully isolated in TeoShotKit — the app target never imports
+  them. AVFoundation appears in the app target in exactly one file
+  (WebcamOverlayController, for the webcam preview layer).
 - Hotkeys: one HotkeyRegistry, user-remappable, persisted. No hardcoded shortcuts
   scattered in features.
 - Settings: single typed SettingsStore (UserDefaults-backed). Every behavior that
@@ -104,10 +111,9 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
     confirmed first clicks act — with and without DockDoor running, ruling
     it out as cause. No code changed. Reopen only with a concrete repro
     recipe (which panel, cursor path, what was clicked).
-  - CARRY-FORWARD (logged 2026-07-11, not blocking; still true 2026-07-13:
-    GIFExportSettings defaults 10fps/640pt, no SettingsStore entry): GIF
-    export fps and max width are Kit constants, not user settings — folded
-    into the M6 settings-completeness candidate slice.
+  - CARRY-FORWARD CLOSED by M6 Slice 2 (2026-07-13, commit 2d5e7e1): GIF
+    export fps and max width, formerly Kit constants (GIFExportSettings
+    defaults 10fps/640pt), are now SettingsStore-backed user settings with UI.
 - TOOLBAR DEBT (logged 2026-07-13, deliberately deferred): editor toolbar —
   below ~800pt the row's fixed inventory (12 tools + redact group + stroke
   menu + undo cluster + 4 actions) exceeds the width; trailing controls
@@ -135,7 +141,8 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
     the card's exit; Save mints one resolved .saved). The original record's
     disposition and file are NEVER mutated — rebinding would overwrite its
     concluded disposition and orphan its file.
-  - Drag-out from history cells via the shared DragSourceView (file-URL
+  - Drag-out from history cells via HistoryCellDragSource, wrapping the same
+    shared DragSourceView engine as the QAO card's CaptureDragSource (file-URL
     payload closure; QAO path unchanged; a drag cancels the click).
   - Hover action row (Edit/Copy/Reveal) + click-to-preview overlay;
     right-click menu retained unchanged.
@@ -148,12 +155,38 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
   demand pulling for it. Reversible: reopen if TeoShot goes commercial and
   users ask — the design-doc-first + owner-backend-approval gate still
   applies in that future case.
-  M6 IS NOW "RELEASE READINESS", scope narrowed 2026-07-13: the owner's
-  own machine only — NO packaging, signing, notarization, or distribution
-  work. Known slice candidates: capture-previous-area-again (kept in the
-  parity decision above), settings completeness (includes the GIF
-  fps/max-width carry-forward), remaining deferred-debt review. Slices
-  not yet planned; Slice 1 was this CLAUDE.md truth pass.
+  M6 "RELEASE READINESS" — DONE 2026-07-13. Scope was deliberately the
+  owner's own machine only: NO packaging, signing, notarization, or
+  distribution work (that stays the rule if this ever changes — see
+  Process). Delivered:
+  - Slice 1 (f69b95a): CLAUDE.md truth pass — stale M3 debt cleared,
+    Vision OCR downgraded to known issue, parity cut list recorded.
+  - Slice 2 (2d5e7e1): settings completeness — History tab with retention
+    + disk budget + live usage readout, each change re-syncing the live
+    store at runtime (no relaunch); GIF fps/max-width promoted from Kit
+    constants to SettingsStore entries (closed the M5 carry-forward).
+  - Slice 3 (bc4a4ce): capture previous area again — ⌥⇧1, region persisted
+    as lastAreaCaptureRegion; refuses with a toast rather than clamps when
+    the display arrangement no longer fits the saved region.
+  - Slice 4 (1582295): README.md — cold-start orientation doc (build/run,
+    architecture map, invariants with rationale, traps). README orients;
+    this file governs.
+  - Slice 5: this close-out — naming-drift fixes (Capturable conformer
+    list, pipeline type names, drag-source precision) and the framework-
+    isolation claim stated precisely.
+  Pre-M6 fixes that landed alongside (unsliced): history preview overlay
+  dead-end fixed with a visible dismiss control, model-owned state
+  (ab5e767); editor toolbar color-well palette + adaptive action labels
+  (eb428b0).
+  OPEN AFTER M6 (the complete list; nothing else is tracked):
+  - Editor toolbar clips below ~800pt (TOOLBAR DEBT above — deferred,
+    workaround is resizing the window).
+  - Vision 0-lines OCR hiccup (M4 KNOWN ISSUE above — reopen only if
+    reports cluster).
+  - Cloud sharing (deferred indefinitely per the redefinition above —
+    reversible under the design-doc-first + owner-approval gate).
+  Closed-with-reopen-conditions, not open: the S5a first-click papercut
+  (needs a concrete repro recipe).
 
 ## Gotchas (learned the hard way)
 - Stale artifacts have caused wrong-target detours (2026-07-08: a July-4
