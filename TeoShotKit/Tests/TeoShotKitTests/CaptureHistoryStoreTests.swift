@@ -287,6 +287,31 @@ struct CaptureHistoryStoreTests {
         #expect(props[kCGImagePropertyDPIWidth] as? Double == 144)
     }
 
+    @Test func diskUsageMeasuresActualBytesAndSurvivesBudgetShrink() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try CaptureHistoryStore(inMemory: true, imagesDirectory: dir)
+        #expect(store.measureFullImageDiskUsageBytes() == 0)
+
+        insert(store, at: Self.t0, fullImage: stillResult(at: Self.t0))
+        await store.waitForPendingFullImageWrites()
+
+        // The readout is the real directory total — and nonisolated, so it
+        // can run off the main actor (what the settings tab does).
+        let recorded = try #require(store.records().first?.fullImageBytes)
+        let measured = await Task.detached { store.measureFullImageDiskUsageBytes() }.value
+        #expect(measured == recorded)
+
+        // Shrinking the budget below usage evicts the image file but must
+        // not touch the record itself. Prune clock pinned to t0 so the
+        // time pass is inert — this asserts the budget pass alone.
+        store.fullImageBudgetBytes = 0
+        store.pruneExpired(now: Self.t0)
+        #expect(store.records().count == 1)
+        #expect(store.records().first?.fullImageBytes == nil)
+        #expect(store.measureFullImageDiskUsageBytes() == 0)
+    }
+
     @Test func recordingsNeverStoreAFullImage() async throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

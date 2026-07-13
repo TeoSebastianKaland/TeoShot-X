@@ -412,6 +412,22 @@ public final class CaptureHistoryStore {
         return true
     }
 
+    /// Actual bytes on disk in the images directory — the honest figure
+    /// for a settings readout (the budget pass sums record byte counts
+    /// instead, which misses in-flight writes and orphans). Nonisolated —
+    /// it only touches the immutable directory URL — so callers can
+    /// measure off the main actor.
+    nonisolated public func measureFullImageDiskUsageBytes() -> Int {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: imagesDirectory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        return files.reduce(0) { total, file in
+            total + ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
     /// Launch-time crash-safety sweep (mirrors DragOutTempStore.sweep):
     /// removes files in the images directory no record references — e.g. a
     /// write that landed after its record died mid-flight, or a crash

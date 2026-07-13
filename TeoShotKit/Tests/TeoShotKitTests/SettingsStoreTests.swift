@@ -27,7 +27,38 @@ struct SettingsStoreTests {
         #expect(store.recordsSystemAudio == true)
         #expect(store.recordsMicrophone == false)
         #expect(store.historyRetention == .oneWeek)
+        #expect(store.historyImageBudgetBytes == CaptureHistoryStore.defaultFullImageBudgetBytes)
+        #expect(store.gifFramesPerSecond == 10)
+        #expect(store.gifMaxWidthPixels == 640)
         #expect(store.launchAtLogin == false)
+    }
+
+    @Test func gifExportSettingsRoundTrip() {
+        let suiteName = "SettingsGIFRoundTripTest"
+        let suite = freshSuite(suiteName)
+
+        let first = SettingsStore(defaults: suite)
+        first.gifFramesPerSecond = 15
+        first.gifMaxWidthPixels = 320
+
+        let second = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
+        #expect(second.gifFramesPerSecond == 15)
+        #expect(second.gifMaxWidthPixels == 320)
+
+        suite.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func nonPositiveGIFValuesFallBackToDefaults() {
+        let suiteName = "SettingsGIFCorruptTest"
+        let suite = freshSuite(suiteName)
+        suite.set(0, forKey: "settings.gifFramesPerSecond")
+        suite.set(-640, forKey: "settings.gifMaxWidthPixels")
+
+        let store = SettingsStore(defaults: suite)
+        #expect(store.gifFramesPerSecond == 10)
+        #expect(store.gifMaxWidthPixels == 640)
+
+        suite.removePersistentDomain(forName: suiteName)
     }
 
     @Test func webcamDefaultsAndRoundTrip() {

@@ -128,6 +128,17 @@ public final class SettingsStore {
         didSet { defaults.set(historyImageBudgetBytes, forKey: Key.historyImageBudgetBytes) }
     }
 
+    /// GIF export sampling rate. GIF is a preview format; 10 fps reads
+    /// smoothly without ballooning the file.
+    public var gifFramesPerSecond: Int {
+        didSet { defaults.set(gifFramesPerSecond, forKey: Key.gifFramesPerSecond) }
+    }
+
+    /// GIF export pixel-width cap; wider sources are downscaled to fit.
+    public var gifMaxWidthPixels: Int {
+        didSet { defaults.set(gifMaxWidthPixels, forKey: Key.gifMaxWidthPixels) }
+    }
+
     /// The stored preference; applying it via SMAppService is the app
     /// layer's job (settings window, Slice 5).
     public var launchAtLogin: Bool {
@@ -187,6 +198,13 @@ public final class SettingsStore {
             .flatMap(HistoryRetention.init(rawValue:)) ?? .oneWeek
         historyImageBudgetBytes = defaults.object(forKey: Key.historyImageBudgetBytes) as? Int
             ?? CaptureHistoryStore.defaultFullImageBudgetBytes
+        // Non-positive values would break export math (frame delay = 1/fps)
+        // — treat them as corrupt, like unknown enum raw values above.
+        let gifDefaults = GIFExportSettings()
+        let storedFPS = defaults.object(forKey: Key.gifFramesPerSecond) as? Int
+        gifFramesPerSecond = (storedFPS ?? 0) > 0 ? storedFPS! : gifDefaults.framesPerSecond
+        let storedWidth = defaults.object(forKey: Key.gifMaxWidthPixels) as? Int
+        gifMaxWidthPixels = (storedWidth ?? 0) > 0 ? storedWidth! : Int(gifDefaults.maxWidth)
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
     }
 
@@ -219,6 +237,8 @@ public final class SettingsStore {
         static let webcamPositionY = "settings.webcamPositionY"
         static let historyRetention = "settings.historyRetention"
         static let historyImageBudgetBytes = "settings.historyImageBudgetBytes"
+        static let gifFramesPerSecond = "settings.gifFramesPerSecond"
+        static let gifMaxWidthPixels = "settings.gifMaxWidthPixels"
         static let launchAtLogin = "settings.launchAtLogin"
     }
 }

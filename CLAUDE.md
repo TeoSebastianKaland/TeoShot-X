@@ -165,6 +165,13 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
   The orphan "TeoShot X/" husk regenerates whenever Xcode opens the wrong
   path — if it reappears, delete it, don't build it. Canonical debug build
   lives in DerivedData, never a repo-root build/ dir.
+- Proof drives must NOT mutate live user data (owner rule, 2026-07-13). The
+  settings-slice eviction/retention demo ran against the REAL history store
+  under backup+restore; the restore was bit-clean, but two real entries
+  created mid-demo fell inside the backup window and were lost. Instead:
+  with the app quit, move ~/Library/Application Support/TeoShotX aside
+  UNTOUCHED, let the app mint a fresh store, seed the throwaway, demo, quit,
+  swap the real container back.
 - xcodebuild/swift build success does NOT mean the running app has the change
   — the old instance keeps running until quit+relaunch. Stale running
   instances caused repeated phantom failures (drag payload, wedged UI) this

@@ -46,6 +46,7 @@ struct TeoShotXApp: App {
                 settings: appDelegate.settings,
                 hotkeys: appDelegate.hotkeys,
                 permissions: appDelegate.permissions,
+                historyStore: appDelegate.historyStore,
                 showOnboarding: { appDelegate.showOnboarding() }
             )
         }

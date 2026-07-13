@@ -7,6 +7,9 @@ struct SettingsRootView: View {
     var settings: SettingsStore
     var hotkeys: HotkeyRegistry
     var permissions: PermissionsModel
+    /// Nil when the container failed to open — the tab still edits the
+    /// persisted settings, it just can't show usage or prune live.
+    var historyStore: CaptureHistoryStore?
     var showOnboarding: () -> Void
 
     var body: some View {
@@ -20,6 +23,9 @@ struct SettingsRootView: View {
 
             CaptureSettingsTab(settings: settings)
                 .tabItem { Label("Capture", systemImage: "camera.viewfinder") }
+
+            HistorySettingsTab(settings: settings, historyStore: historyStore)
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
 
             HotkeySettingsTab(hotkeys: hotkeys)
                 .tabItem { Label("Hotkeys", systemImage: "keyboard") }

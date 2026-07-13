@@ -73,8 +73,38 @@ struct CaptureSettingsTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section("GIF Export") {
+                Picker("Frame rate", selection: $settings.gifFramesPerSecond) {
+                    ForEach(fpsOptions, id: \.self) { fps in
+                        Text("\(fps) fps").tag(fps)
+                    }
+                }
+                Picker("Maximum width", selection: $settings.gifMaxWidthPixels) {
+                    ForEach(widthOptions, id: \.self) { width in
+                        Text("\(width) px").tag(width)
+                    }
+                }
+                Text("GIF is a preview format — higher values grow files fast. Wider recordings are downscaled to the maximum width.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+    }
+
+    /// A hand-edited non-preset value shows as its own option rather than
+    /// silently snapping (same contract as the history disk budget).
+    private var fpsOptions: [Int] {
+        Self.options([5, 10, 15, 20, 30], including: settings.gifFramesPerSecond)
+    }
+
+    private var widthOptions: [Int] {
+        Self.options([320, 480, 640, 800, 1280], including: settings.gifMaxWidthPixels)
+    }
+
+    private static func options(_ presets: [Int], including current: Int) -> [Int] {
+        presets.contains(current) ? presets : (presets + [current]).sorted()
     }
 
     private var abbreviatedPath: String {

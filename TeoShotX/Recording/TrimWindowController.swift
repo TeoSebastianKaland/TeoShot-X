@@ -121,7 +121,12 @@ final class TrimWindowController: NSObject, NSWindowDelegate {
                 let range = selection.isFullRange(duration: recording.duration)
                     ? nil : selection.range
                 let summary = try await GIFExporter.export(
-                    movieAt: recording.url, timeRange: range, to: destination
+                    movieAt: recording.url, timeRange: range,
+                    settings: GIFExportSettings(
+                        framesPerSecond: settings.gifFramesPerSecond,
+                        maxWidth: CGFloat(settings.gifMaxWidthPixels)
+                    ),
+                    to: destination
                 )
                 let megabytes = Double(summary.byteCount) / 1_048_576
                 log.info("""
