@@ -34,24 +34,30 @@ materials, translucency, spring animations. Polished, fast, invisible until need
 - Annotation documents are non-destructive: original bitmap + annotation layer list,
   serializable to a project file format (re-editable later).
 
-## Feature scope (full parity list — built milestone by milestone, NOT all at once)
+## Feature scope (built milestone by milestone, NOT all at once)
 Capture: area, window (smart window detection, clean edges, optional shadow),
-fullscreen, scrolling capture, all-in-one mode, self-timer capture, freeze screen,
-crosshair + magnifier for precision, hide desktop icons during capture, wallpaper
-override, capture previous area again.
+fullscreen, scrolling capture, self-timer capture, freeze screen,
+crosshair + magnifier for precision, hide desktop icons during capture,
+capture previous area again.
 Recording: video + optimized GIF; region/window/fullscreen; mic, system audio,
 webcam overlay (position/size/shape); show mouse clicks and keystrokes; pause/resume;
 trim after recording.
 Annotate: arrow, line, rectangle, ellipse, freehand, highlighter (smart word-snap),
-text, auto-numbered counter badges, blur + pixelate redaction, crop, background tool
-(padding, gradient/color/image backdrop, aspect presets for social), merge multiple
-screenshots into one canvas, undo/redo, save as re-editable project file.
+text, auto-numbered counter badges, blur + pixelate redaction, crop,
+undo/redo, save as re-editable project file.
 Post-capture: Quick Access Overlay (thumbnail slides into corner; drag out, copy,
 save, annotate, pin, dismiss; stacks multiple captures), pin capture as floating
 always-on-top window, OCR text capture (select area → text to clipboard, on-device).
 Organization: capture history (retention up to 1 month, filter by type,
 restore/delete), per-action configurable hotkeys, file naming templates, save
 location, format (PNG/JPEG), retina scaling options.
+Parity cuts (decided 2026-07-13): all-in-one mode, wallpaper override,
+merge-multiple-screenshots canvas, and the background tool (padding,
+gradient/color/image backdrop, aspect presets for social) are CUT — never
+missed across five milestones; TeoShot X is a personal-use tool, not a
+commercial product. None were ever built (no code, no commits). KEPT from
+the not-yet-built list: capture-previous-area-again — a genuine daily
+accelerator, scheduled as an M6 slice.
 Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition).
 
 ## Milestones (one at a time; do not start a milestone early)
@@ -64,19 +70,23 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
   file format, undo/redo.
 - M3 Recording: video first, then GIF export; region/window/fullscreen; audio +
   webcam; clicks/keystrokes overlay.
-  - M3 DEBT (owner-approved deferral, 2026-07-06): clicks/keystrokes overlay was
-    not built in M3. It needs a CGEventTap plus an Input Monitoring TCC grant — a
-    new permission domain the owner must approve. STILL OPEN after M4 and M5
-    (2026-07-11): must be scoped as an explicit slice at M6 planning; M3 does not
-    count as fully closed until it ships or the owner explicitly cuts it from scope.
+  - M3 DEBT CLOSED (shipped 2026-07-06 as an M4 slice, commit 683d6c3; the
+    long-standing "still open" note here was stale). Click ripples + keystroke
+    HUD, driven by a listen-only CGEventTap that exists only during a recording
+    with an overlay enabled; Input Monitoring TCC via InputMonitoringPermission
+    (fresh grant takes effect only after relaunch — settings caption says so).
+    Settings "Show mouse clicks" / "Show keystrokes", default off; no grant →
+    records without overlays. Verified live per the commit. M3 is fully closed.
 - M4 Precision + utility: freeze screen, self-timer, hide desktop icons, pin
   capture, OCR.
-  - M4 DEBT (logged 2026-07-06): rare per-process Vision hiccup — one app
-    instance returned 0 OCR lines on text-rich captures twice, unreproducible
-    after relaunch (6/6 later runs fine). Remedy today: the "No text found"
-    toast + user retry; since S10 (M5) the highlighter word-snap also degrades
-    gracefully to freehand when OCR returns nothing. TRIGGER: investigate
-    (retry-once fallback, or fast-level rerun) if OCR-empty reports cluster.
+  - KNOWN ISSUE (downgraded from tracked debt 2026-07-13; not scheduled
+    anywhere): rare per-process Vision hiccup — one app instance returned
+    0 OCR lines on text-rich captures twice (2026-07-06), unreproducible
+    after relaunch, never recurred since. Mitigations already shipped: "No
+    text found" toast + user retry; highlighter word-snap degrades
+    gracefully to freehand when OCR returns nothing (M5 S10). REOPEN
+    CONDITION: build the retry-once fallback (or fast-level rerun) only if
+    OCR-empty reports cluster again.
 - M5 Scrolling capture + history — DONE 2026-07-11. Delivered: scrolling capture
   (S1-S2, stitching engine); the full history arc (store S3, browse UI S4a, cell
   actions S4b, record-at-delivery + disposition wiring S4c, live-refresh S9);
@@ -94,9 +104,10 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
     confirmed first clicks act — with and without DockDoor running, ruling
     it out as cause. No code changed. Reopen only with a concrete repro
     recipe (which panel, cursor path, what was clicked).
-  - CARRY-FORWARD (logged 2026-07-11, not blocking): GIF export fps and max
-    width are Kit constants, not user settings — candidate settings-slice
-    for a later milestone.
+  - CARRY-FORWARD (logged 2026-07-11, not blocking; still true 2026-07-13:
+    GIFExportSettings defaults 10fps/640pt, no SettingsStore entry): GIF
+    export fps and max width are Kit constants, not user settings — folded
+    into the M6 settings-completeness candidate slice.
 - TOOLBAR DEBT (logged 2026-07-13, deliberately deferred): editor toolbar —
   below ~800pt the row's fixed inventory (12 tools + redact group + stroke
   menu + undo cluster + 4 actions) exceeds the width; trailing controls
@@ -137,10 +148,12 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
   demand pulling for it. Reversible: reopen if TeoShot goes commercial and
   users ask — the design-doc-first + owner-backend-approval gate still
   applies in that future case.
-  M6 IS NOW "RELEASE READINESS": from "works on my machine" to "someone
-  else can install and use it." Scope TBD (packaging/notarization,
-  onboarding on a clean machine, settings completeness, deferred debt) —
-  slices not yet planned.
+  M6 IS NOW "RELEASE READINESS", scope narrowed 2026-07-13: the owner's
+  own machine only — NO packaging, signing, notarization, or distribution
+  work. Known slice candidates: capture-previous-area-again (kept in the
+  parity decision above), settings completeness (includes the GIF
+  fps/max-width carry-forward), remaining deferred-debt review. Slices
+  not yet planned; Slice 1 was this CLAUDE.md truth pass.
 
 ## Gotchas (learned the hard way)
 - Stale artifacts have caused wrong-target detours (2026-07-08: a July-4
