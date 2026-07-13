@@ -11,6 +11,8 @@ struct EditorView: View {
     var onSaveProject: () -> Void
     var onDone: () -> Void
 
+    @State private var showsColorPopover = false
+
     private static let palette: [AnnotationColor] = [
         .annotationRed,
         AnnotationColor(red: 1.0, green: 0.58, blue: 0.11), // orange
@@ -31,7 +33,22 @@ struct EditorView: View {
 
     // MARK: Toolbar
 
+    /// Adaptive action labels: the full-label row is used whenever its
+    /// natural width fits (measured floor ~930pt); below that the actions
+    /// switch to icon-only so nothing is ever truncated to "…" or clipped
+    /// off the trailing edge. ViewThatFits keys off the row's own ideal
+    /// width, so the switch point tracks future toolbar changes for free.
     private var toolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            toolbarRow(compactActions: false)
+            toolbarRow(compactActions: true)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 55)
+        .background(.bar)
+    }
+
+    private func toolbarRow(compactActions: Bool) -> some View {
         HStack(spacing: 12) {
             toolGroup([
                 (.select, "cursorarrow", "Select"),
@@ -98,19 +115,37 @@ struct EditorView: View {
             .fixedSize()
             .help("More actions")
 
-            Button("Copy", systemImage: "doc.on.doc") { onCopy() }
+            if compactActions {
+                Button { onCopy() } label: {
+                    Image(systemName: "doc.on.doc")
+                }
                 .buttonStyle(.bordered)
                 .help("Copy the annotated image")
-            Button("Save", systemImage: "square.and.arrow.down") { onSave() }
+                .accessibilityLabel("Copy")
+                Button { onSave() } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
                 .buttonStyle(.bordered)
                 .help("Save and close (⌘S)")
-            Button("Done", systemImage: "checkmark") { onDone() }
+                .accessibilityLabel("Save")
+                Button { onDone() } label: {
+                    Image(systemName: "checkmark")
+                }
                 .buttonStyle(.borderedProminent)
                 .help("Bake annotations and send back to Quick Access")
+                .accessibilityLabel("Done")
+            } else {
+                Button("Copy", systemImage: "doc.on.doc") { onCopy() }
+                    .buttonStyle(.bordered)
+                    .help("Copy the annotated image")
+                Button("Save", systemImage: "square.and.arrow.down") { onSave() }
+                    .buttonStyle(.bordered)
+                    .help("Save and close (⌘S)")
+                Button("Done", systemImage: "checkmark") { onDone() }
+                    .buttonStyle(.borderedProminent)
+                    .help("Bake annotations and send back to Quick Access")
+            }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 55)
-        .background(.bar)
     }
 
     private func toolGroup(_ tools: [(tool: EditorTool, symbol: String, name: String)]) -> some View {
@@ -174,11 +209,7 @@ struct EditorView: View {
 
     private var styleControls: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 5) {
-                ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, swatch in
-                    swatchButton(swatch)
-                }
-            }
+            colorWell
 
             Menu {
                 ForEach([2, 3, 4, 6, 8], id: \.self) { width in
@@ -222,6 +253,31 @@ struct EditorView: View {
         if case .text = selectedAnnotation { true } else { false }
     }
 
+    /// The palette collapsed behind one well (toolbar-width diet so the
+    /// trailing actions keep their labels): the well always shows the
+    /// active color without opening; one click opens, one click picks.
+    private var colorWell: some View {
+        Button {
+            showsColorPopover.toggle()
+        } label: {
+            Circle()
+                .fill(Color(red: ui.color.red, green: ui.color.green, blue: ui.color.blue))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
+                .frame(width: 16, height: 16)
+        }
+        .buttonStyle(.plain)
+        .help("Annotation color")
+        .accessibilityLabel("Annotation color")
+        .popover(isPresented: $showsColorPopover, arrowEdge: .bottom) {
+            HStack(spacing: 8) {
+                ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, swatch in
+                    swatchButton(swatch)
+                }
+            }
+            .padding(12)
+        }
+    }
+
     private func swatchButton(_ swatch: AnnotationColor) -> some View {
         let isCurrent = swatch == ui.color
         return Button {
@@ -229,6 +285,8 @@ struct EditorView: View {
             if let selected = selectedAnnotation {
                 session.perform { $0.update(AnnotationStyling.withColor(selected, swatch)) }
             }
+            // Pick-and-done: the popover closes on selection.
+            showsColorPopover = false
         } label: {
             Circle()
                 .fill(Color(red: swatch.red, green: swatch.green, blue: swatch.blue))

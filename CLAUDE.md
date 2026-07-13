@@ -97,6 +97,13 @@ Deferred indefinitely: cloud upload with shareable link (see the M6 redefinition
   - CARRY-FORWARD (logged 2026-07-11, not blocking): GIF export fps and max
     width are Kit constants, not user settings — candidate settings-slice
     for a later milestone.
+- TOOLBAR DEBT (logged 2026-07-13, deliberately deferred): editor toolbar —
+  below ~800pt the row's fixed inventory (12 tools + redact group + stroke
+  menu + undo cluster + 4 actions) exceeds the width; trailing controls
+  clip on small area captures. Resolving it needs collapsing the tool
+  groups into popovers (~280pt) or a two-row toolbar — deliberately
+  deferred; workaround is resizing the editor window. Adaptive labels
+  (full text ≥~970, icon-only ~800-970) cover window/fullscreen widths.
 - Editable history (post-M5 feature, DONE 2026-07-12, commits 07f9a06/bdd2cbb/
   dbcdd2e). Any history cell with a surviving master opens in the annotation
   editor, drags out as a file, and previews on click. Delivered:
