@@ -114,21 +114,33 @@ struct OnboardingView: View {
     private var granted: Bool { permissions.screenRecordingGranted }
 
     private func requestOrOpenSettings() {
-        Task {
-            if await permissions.requestScreenRecordingAccess() { return }
-            if didRequestBefore {
-                // The one-time system prompt is spent; send the user to the pane.
+        if didRequestBefore {
+            // "Open Settings…" mode: open the pane immediately and
+            // synchronously — never gate it behind async permission calls,
+            // which can stall (SCShareableContent may not return promptly in
+            // unauthorized states) and silently swallow the click. The
+            // request still runs in the background to (re-)register the app
+            // in the pane and refresh state.
+            openPrivacySettings()
+            Task { await permissions.requestScreenRecordingAccess() }
+        } else {
+            // First click: try the one-time system prompt; if it's already
+            // spent, fall through to the pane so the click always does
+            // something visible.
+            didRequestBefore = true
+            Task {
+                if await permissions.requestScreenRecordingAccess() { return }
                 openPrivacySettings()
             }
-            didRequestBefore = true
         }
     }
 
     private func openPrivacySettings() {
         let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        if let url = URL(string: pane) {
-            NSWorkspace.shared.open(url)
-        }
+        if let url = URL(string: pane), NSWorkspace.shared.open(url) { return }
+        // Deep link refused — fall back to opening System Settings itself.
+        let settings = URL(fileURLWithPath: "/System/Applications/System Settings.app")
+        NSWorkspace.shared.openApplication(at: settings, configuration: NSWorkspace.OpenConfiguration())
     }
 }
 
