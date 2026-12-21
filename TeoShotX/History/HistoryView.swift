@@ -234,23 +234,29 @@ private struct HistoryCell: View {
 
     private var thumbnail: some View {
         ZStack(alignment: .bottomTrailing) {
-            Group {
-                if let image = item.thumbnail {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    Rectangle()
-                        .fill(.quaternary.opacity(0.5))
-                        .overlay {
-                            Image(systemName: item.kind.symbolName)
-                                .font(.title2)
-                                .foregroundStyle(.tertiary)
-                        }
+            // The cell sets the size and the image fills it as an overlay: a
+            // .fill image reports its scaled width to layout, so a very wide
+            // capture would stretch the cell across its neighbor.
+            Color.clear
+                .frame(height: 104)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if let image = item.thumbnail {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            // clipShape hides the overflow but still hit-tests it.
+                            .allowsHitTesting(false)
+                    } else {
+                        Rectangle()
+                            .fill(.quaternary.opacity(0.5))
+                            .overlay {
+                                Image(systemName: item.kind.symbolName)
+                                    .font(.title2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                    }
                 }
-            }
-            .frame(height: 104)
-            .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
