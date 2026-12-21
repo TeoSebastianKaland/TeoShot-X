@@ -2,12 +2,65 @@ import SwiftUI
 import TeoShotKit
 
 /// The corner stack of capture cards. Oldest at the top, newest springs
-/// in at the bottom, nearest the screen corner.
+/// in at the bottom, nearest the screen corner. Once the cards outgrow the
+/// screen the stack scrolls; a new capture always brings it back down.
 struct QuickAccessStackView: View {
     var controller: QuickAccessOverlayController
 
+    private let layout = QuickAccessOverlayController.layout
+
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var overflow = StackOverflow()
+
     var body: some View {
-        VStack(spacing: QuickAccessOverlayController.cardSpacing) {
+        ScrollView(.vertical) {
+            cards
+        }
+        .scrollPosition($position)
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        // A legacy (mouse) scroller would paint a track beside the cards.
+        // The cut-off, fading card is the cue that there is more.
+        .scrollIndicators(.never)
+        .onScrollGeometryChange(for: StackOverflow.self) { geometry in
+            StackOverflow(
+                above: geometry.visibleRect.minY > 1,
+                below: geometry.visibleRect.maxY < geometry.contentSize.height - 1
+            )
+        } action: { _, new in
+            withAnimation(.easeOut(duration: 0.15)) { overflow = new }
+        }
+        .mask { edgeFade }
+        .onChange(of: controller.items) { old, new in
+            // Only an arrival scrolls down. Removing a card must not yank
+            // the user away from the older one they scrolled up to.
+            guard let newest = new.last, !old.contains(newest) else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+                position.scrollTo(edge: .bottom)
+            }
+        }
+    }
+
+    /// Softens whichever edge has cards beyond it; fully opaque otherwise,
+    /// so a stack that fits looks exactly as if it couldn't scroll.
+    private var edgeFade: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [.black.opacity(overflow.above ? 0 : 1), .black],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 44)
+            Color.black
+            LinearGradient(
+                colors: [.black, .black.opacity(overflow.below ? 0 : 1)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 44)
+        }
+    }
+
+    private var cards: some View {
+        VStack(spacing: layout.cardSpacing) {
             ForEach(controller.items) { item in
                 QuickAccessCard(item: item, controller: controller)
                     .transition(.asymmetric(
@@ -16,13 +69,19 @@ struct QuickAccessStackView: View {
                     ))
             }
         }
-        .padding(QuickAccessOverlayController.contentPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .padding(layout.contentPadding)
+        .frame(maxWidth: .infinity)
         .animation(
             .spring(response: 0.42, dampingFraction: 0.78),
             value: controller.items
         )
     }
+}
+
+/// Which edges have cards scrolled out of view.
+private struct StackOverflow: Equatable {
+    var above = false
+    var below = false
 }
 
 /// A full-bleed thumbnail at rest; hovering fades an action overlay in on
@@ -33,7 +92,7 @@ private struct QuickAccessCard: View {
     let item: QuickAccessItem
     var controller: QuickAccessOverlayController
 
-    private let size = QuickAccessOverlayController.cardSize
+    private let size = QuickAccessOverlayController.layout.cardSize
 
     @State private var hovering = false
 

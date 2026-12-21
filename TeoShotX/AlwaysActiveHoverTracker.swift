@@ -18,6 +18,7 @@ struct AlwaysActiveHoverTracker: NSViewRepresentable {
 
     final class TrackingView: NSView {
         var onChange: (Bool) -> Void
+        private var isInside = false
 
         init(onChange: @escaping (Bool) -> Void) {
             self.onChange = onChange
@@ -38,7 +39,36 @@ struct AlwaysActiveHoverTracker: NSViewRepresentable {
             ))
         }
 
-        override func mouseEntered(with event: NSEvent) { onChange(true) }
-        override func mouseExited(with event: NSEvent) { onChange(false) }
+        /// Scrolling moves the view under a resting pointer, which sends no
+        /// enter or exit: without this the hover sticks to the card that
+        /// scrolled away. No-op for trackers outside a scroll view.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(
+                self, name: NSView.boundsDidChangeNotification, object: nil
+            )
+            guard window != nil, let clipView = enclosingScrollView?.contentView else { return }
+            clipView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(syncWithPointer),
+                name: NSView.boundsDidChangeNotification, object: clipView
+            )
+        }
+
+        @objc private func syncWithPointer() {
+            guard let window else { return }
+            let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            // Both: views don't clip by default, so visibleRect can exceed bounds.
+            report(bounds.contains(pointer) && visibleRect.contains(pointer))
+        }
+
+        private func report(_ inside: Bool) {
+            guard inside != isInside else { return }
+            isInside = inside
+            onChange(inside)
+        }
+
+        override func mouseEntered(with event: NSEvent) { report(true) }
+        override func mouseExited(with event: NSEvent) { report(false) }
     }
 }

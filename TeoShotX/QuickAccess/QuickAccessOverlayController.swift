@@ -9,14 +9,15 @@ import TeoShotKit
 final class QuickAccessOverlayController {
     private(set) var items: [QuickAccessItem] = []
 
-    /// Oldest cards fall off past this; a taller stack stops being "quick".
-    static let maxStack = 5
+    /// Oldest screenshots fall off past this (they stay in History). The
+    /// stack scrolls, so this bounds memory, not height: every card holds
+    /// its full bitmap, roughly 16-20 MB for a laptop fullscreen.
+    static let maxStack = 15
 
-    static let cardSize = CGSize(width: 240, height: 171)
-    static let cardSpacing: CGFloat = 10
-    /// Room around the cards so their shadows aren't clipped by the panel.
-    static let contentPadding: CGFloat = 30
-    private static let cornerMargin: CGFloat = 12
+    static let layout = QuickAccessLayout(
+        cardSize: CGSize(width: 240, height: 171),
+        cardSpacing: 10, contentPadding: 30, cornerMargin: 12
+    )
 
     private var panel: QuickAccessPanel?
     private var hidePanelTask: Task<Void, Never>?
@@ -191,20 +192,10 @@ final class QuickAccessOverlayController {
 
     private func layoutPanel() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let panel = ensurePanel()
-        let count = max(items.count, 1)
-        let contentHeight = CGFloat(count) * Self.cardSize.height
-            + CGFloat(count - 1) * Self.cardSpacing
-        let size = CGSize(
-            width: Self.cardSize.width + Self.contentPadding * 2,
-            height: contentHeight + Self.contentPadding * 2
+        ensurePanel().setFrame(
+            Self.layout.panelFrame(cardCount: items.count, visibleFrame: screen.visibleFrame),
+            display: true
         )
-        let visible = screen.visibleFrame
-        let origin = CGPoint(
-            x: visible.minX + Self.cornerMargin - Self.contentPadding,
-            y: visible.minY + Self.cornerMargin - Self.contentPadding
-        )
-        panel.setFrame(CGRect(origin: origin, size: size), display: true)
     }
 
     private func ensurePanel() -> QuickAccessPanel {
