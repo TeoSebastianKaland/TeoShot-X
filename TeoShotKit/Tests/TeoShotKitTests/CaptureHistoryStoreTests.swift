@@ -142,6 +142,19 @@ struct CaptureHistoryStoreTests {
         #expect(store.records().first?.disposition == .dismissed)
     }
 
+    @Test func aPinSentBackToTheStackIsTheSameRecordPendingAgain() throws {
+        let store = try CaptureHistoryStore(inMemory: true)
+        let id = insert(store, at: Self.t0)
+
+        store.updateDisposition(id: id, .pinned)
+        store.updateDisposition(id: id, .pending)
+        #expect(store.records().map(\.recordID) == [id])
+        #expect(store.records().first?.disposition == .pending)
+
+        store.updateDisposition(id: id, .copied)
+        #expect(store.records().first?.disposition == .copied)
+    }
+
     @Test func savedDispositionRoundTripsItsURL() throws {
         let store = try CaptureHistoryStore(inMemory: true)
         let id = insert(store, at: Self.t0)

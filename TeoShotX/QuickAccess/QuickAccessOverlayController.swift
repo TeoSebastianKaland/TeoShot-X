@@ -35,7 +35,9 @@ final class QuickAccessOverlayController {
     var trimHandler: ((RecordingResult, UUID?) -> Void)?
 
     /// Set by the app delegate; floats the capture as a pinned window.
-    var pinHandler: ((CaptureResult) -> Void)?
+    /// Carries the history record ID because a pin can come back (Done)
+    /// and must return as the same capture.
+    var pinHandler: ((CaptureResult, UUID?) -> Void)?
 
     /// Set by the app delegate; resolves the card's history record as the
     /// card leaves the stack. Nil-safe: history being unavailable never
@@ -141,10 +143,11 @@ final class QuickAccessOverlayController {
         remove(item)
     }
 
-    /// Floats the capture as a pin; the card's job is done.
+    /// Floats the capture as a pin. That concludes the card unless the
+    /// pin sends it back.
     func pin(_ item: QuickAccessItem) {
         guard let result = item.imageResult else { return }
-        pinHandler?(result)
+        pinHandler?(result, item.historyRecordID)
         resolve(item, as: .pinned)
         remove(item)
     }

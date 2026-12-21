@@ -13,6 +13,10 @@ final class PinsController {
     /// Total pins ever shown, drives cascade placement.
     private var cascadeIndex = 0
 
+    /// Set by the app delegate; puts a pin's capture back on the Quick
+    /// Access stack with the history record it was pinned from.
+    var returnHandler: ((CaptureResult, UUID?) -> Void)?
+
     init(settings: SettingsStore) {
         self.settings = settings
     }
@@ -21,7 +25,7 @@ final class PinsController {
         pins.values.compactMap(\.windowID)
     }
 
-    func pin(_ result: CaptureResult) {
+    func pin(_ result: CaptureResult, historyRecordID: UUID?) {
         let controller = PinWindowController(
             result: result, settings: settings, cascadeIndex: cascadeIndex
         )
@@ -29,6 +33,9 @@ final class PinsController {
         controller.onClose = { [weak self] id in
             self?.pins[id] = nil
             if self?.pins.isEmpty == true { self?.cascadeIndex = 0 }
+        }
+        controller.onDone = { [weak self] in
+            self?.returnHandler?(result, historyRecordID)
         }
         pins[controller.id] = controller
         controller.show()
@@ -56,11 +63,14 @@ final class PinFeedback {
 }
 
 /// One pinned capture: a never-key floating panel showing the bitmap at
-/// point size, draggable, with hover chrome (Copy / Save / Close).
+/// point size, draggable, with hover chrome (Copy / Save / Done / Close).
+/// Done hands the capture back to the stack; Close is final.
 @MainActor
 final class PinWindowController {
     let id = UUID()
     var onClose: ((UUID) -> Void)?
+    /// Fires after the pin has closed itself, when the user chose Done.
+    var onDone: (() -> Void)?
 
     private let result: CaptureResult
     private let settings: SettingsStore
@@ -94,6 +104,7 @@ final class PinWindowController {
             feedback: feedback,
             onCopy: { [weak self] in self?.copy() },
             onSave: { [weak self] in self?.save() },
+            onDone: { [weak self] in self?.done() },
             onClose: { [weak self] in self?.close() },
             onResizeDrag: { [weak self] translation, ended in
                 self?.resizeDrag(translation: translation, ended: ended)
@@ -153,6 +164,11 @@ final class PinWindowController {
         }
     }
 
+    private func done() {
+        close()
+        onDone?()
+    }
+
     private func close() {
         panel.close()
         onClose?(id)
@@ -194,6 +210,7 @@ private struct PinView: View {
     var feedback: PinFeedback
     let onCopy: () -> Void
     let onSave: () -> Void
+    let onDone: () -> Void
     let onClose: () -> Void
     /// Translation in points (down/right positive) + whether the drag ended.
     let onResizeDrag: (CGSize, Bool) -> Void
@@ -201,19 +218,26 @@ private struct PinView: View {
     @State private var hovering = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-            if hovering {
-                controls
-                    .padding(.bottom, 10)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
             if let message = feedback.message {
                 confirmation(message)
                     .frame(maxHeight: .infinity, alignment: .center)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        // The controls float over the image instead of sizing it: as a ZStack
+        // child their minimum size became the window's, and a small pin grew
+        // the moment the pointer touched it. The floor is for sliver-thin
+        // pins only, which can't show the strip at all without it.
+        .frame(minHeight: hovering ? 42 : nil)
+        .overlay(alignment: .bottom) {
+            if hovering {
+                controls
+                    .padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: feedback.message)
@@ -249,14 +273,43 @@ private struct PinView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// Done is labeled, like the editor's, whenever it fits. The icon row
+    /// still fits a pin at its minimum width; the column is for tall
+    /// scrolling captures, which pin at well under that. Only a pin with
+    /// room beside the resize grip keeps the strip level with it; on the
+    /// rest the strip sits above, so the grip never covers a button.
     private var controls: some View {
-        HStack(spacing: 2) {
+        let gripReach: CGFloat = 32
+        let aboveGrip: CGFloat = 20
+        return ViewThatFits(in: .horizontal) {
+            strip(HStackLayout(spacing: 1), labelsDone: true)
+                .padding(.horizontal, gripReach)
+            strip(HStackLayout(spacing: 1), labelsDone: true)
+                .padding(.bottom, aboveGrip)
+            strip(HStackLayout(spacing: 1), labelsDone: false)
+                .padding(.bottom, aboveGrip)
+            strip(VStackLayout(spacing: 1), labelsDone: false, isColumn: true)
+                .padding(.bottom, aboveGrip)
+        }
+    }
+
+    private func strip(
+        _ layout: some Layout, labelsDone: Bool, isColumn: Bool = false
+    ) -> some View {
+        layout {
             controlButton("Copy", systemImage: "doc.on.doc", action: onCopy)
             controlButton("Save", systemImage: "square.and.arrow.down", action: onSave)
-            Divider().frame(height: 14).padding(.horizontal, 3)
+            controlButton(
+                "Done", systemImage: "checkmark", showsLabel: labelsDone,
+                help: "Send back to Quick Access", action: onDone
+            )
+            Divider()
+                .frame(width: isColumn ? 14 : nil, height: isColumn ? nil : 14)
+                .padding(isColumn ? .vertical : .horizontal, 3)
             controlButton("Close", systemImage: "xmark", action: onClose)
         }
-        .padding(.horizontal, 8)
+        .fixedSize()
+        .padding(.horizontal, 5)
         .padding(.vertical, 5)
         .background(scrim)
         .clipShape(Capsule())
@@ -313,17 +366,22 @@ private struct PinView: View {
     }
 
     private func controlButton(
-        _ label: String, systemImage: String, action: @escaping () -> Void
+        _ label: String, systemImage: String, showsLabel: Bool = false,
+        help: String? = nil, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 22)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                if showsLabel { Text(label) }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, showsLabel ? 7 : 0)
+            .frame(minWidth: 24, minHeight: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(label)
+        .help(help ?? label)
         .accessibilityLabel(label)
     }
 }

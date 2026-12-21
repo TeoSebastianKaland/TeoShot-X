@@ -110,8 +110,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickAccess.dispositionHandler = { [weak self] recordID, disposition in
             self?.historyStore?.updateDisposition(id: recordID, disposition)
         }
-        quickAccess.pinHandler = { [weak self] result in
-            self?.pins.pin(result)
+        quickAccess.pinHandler = { [weak self] result, recordID in
+            self?.pins.pin(result, historyRecordID: recordID)
+        }
+        pins.returnHandler = { [weak self] result, recordID in
+            guard let self else { return }
+            // Unpinned, not re-captured: the same record is outstanding
+            // again until the returned card has its own exit.
+            if let recordID {
+                self.historyStore?.updateDisposition(id: recordID, .pending)
+            }
+            self.quickAccess.present(result, historyRecordID: recordID)
         }
         scrollCapture.stillExclusions = { [weak self] in
             self?.stillCaptureExclusions ?? []
