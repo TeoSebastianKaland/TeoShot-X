@@ -35,12 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
     private(set) lazy var history = HistoryWindowController(store: historyStore, settings: settings)
 
-    /// App-owned chrome stills must never show: the webcam bubble, every
-    /// pinned capture, and a live countdown HUD. Recording streams
+    /// App-owned chrome stills must never show: the Quick Access cards, the
+    /// webcam bubble, every pinned capture, and a live countdown HUD. Recording streams
     /// deliberately do NOT use this — bubbles and pins are on screen to be
     /// recorded.
     private var stillCaptureExclusions: [CGWindowID] {
-        (webcamOverlay.windowID.map { [$0] } ?? [])
+        (quickAccess.windowID.map { [$0] } ?? [])
+            + (webcamOverlay.windowID.map { [$0] } ?? [])
             + pins.windowIDs
             + inputOverlay.windowIDs
             + (scrollCapture.windowID.map { [$0] } ?? [])

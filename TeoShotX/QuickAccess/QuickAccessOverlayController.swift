@@ -45,6 +45,14 @@ final class QuickAccessOverlayController {
         self.settings = settings
     }
 
+    /// The window stills must exclude; nil while no cards are showing.
+    /// Checked for visibility because the panel outlives an emptied stack,
+    /// and an ordered-out window's number isn't guaranteed to be valid.
+    var windowID: CGWindowID? {
+        guard let panel, panel.isVisible else { return nil }
+        return CGWindowID(panel.windowNumber)
+    }
+
     func present(_ result: CaptureResult, historyRecordID: UUID? = nil) {
         present(QuickAccessItem(result: result, historyRecordID: historyRecordID))
     }
