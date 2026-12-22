@@ -2,7 +2,7 @@
 
 A native macOS app for screenshots and screen recording. It lives in the menu bar, runs on hotkeys, and does everything on the device.
 
-<img src="docs/demo.webp" width="720" alt="Capturing an area and drawing on it">
+https://github.com/user-attachments/assets/4d9ed981-225d-4cba-a3e4-1dfee6e062c0
 
 <sub>The demo shows Wikipedia (CC BY-SA 4.0). Robot photo: ClarkH, CC BY-SA 3.0. Wallpaper: Etienne Bösiger on Unsplash.</sub>
 
