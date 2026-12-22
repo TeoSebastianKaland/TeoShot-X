@@ -1,11 +1,11 @@
-# TeoShot X
+# TeoShot X: developer notes
 
 Native macOS menu-bar screenshot + screen-recording utility (CleanShot-class feature set,
 original UI). Swift 6, SwiftUI-first with AppKit interop, ScreenCaptureKit for all capture,
 targeting macOS 15+ with macOS 26 Liquid Glass behind availability checks. **Personal-use dev
 build by design**: it runs signed-for-development on the owner's machine only — no notarization,
 packaging, or distribution work exists or is planned (M6 "release readiness" explicitly scoped
-that out). This README orients; [CLAUDE.md](CLAUDE.md) is the governing contract — read it
+that out). These notes orient; [CLAUDE.md](../CLAUDE.md) is the governing contract — read it
 before changing anything.
 
 ## Build & run
@@ -21,7 +21,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 Business logic lives in a plain SPM package with its own tests (no `DEVELOPER_DIR` needed):
 
 ```sh
-cd TeoShotKit && swift test   # 269 tests / 43 suites, Swift Testing (@Test)
+cd TeoShotKit && swift test   # 276 tests / 44 suites, Swift Testing (@Test)
 ```
 
 Things that will bite you:
@@ -131,15 +131,22 @@ the actual code before planning, land one reviewable slice at a time, `swift tes
 recording of the running app (never "it compiles"), one concern per report, then stop for
 approval. Work that isn't committed doesn't exist.
 
-## State (as of 2026-07-13)
+## State (as of 2026-12-22)
 
 **Done:** M0 shell → M1 core capture + QAO → M2 annotation editor → M3 recording (incl. the
 clicks/keystrokes overlay debt, closed via commit 683d6c3) → M4 precision + utility (freeze,
 timer, hide icons, pin, OCR) → M5 scrolling capture + history → editable history (post-M5,
-commits 07f9a06/bdd2cbb/dbcdd2e). M6 is "release readiness" (owner's machine only), in
-progress: Slice 1 CLAUDE.md truth pass, Slice 2 settings completeness (history retention/budget
-UI, GIF export settings), Slice 3 capture-previous-area (`⌥⇧1`, region persisted as
-`lastAreaCaptureRegion` in `SettingsStore`).
+commits 07f9a06/bdd2cbb/dbcdd2e) → M6 "release readiness" (owner's machine only; no packaging,
+signing, notarization or distribution), closed 2026-07-13: CLAUDE.md truth pass, settings
+completeness (history retention/budget UI with live usage, GIF fps/max-width settings),
+capture-previous-area (`⌥⇧1`, region persisted as `lastAreaCaptureRegion` in `SettingsStore`),
+a cold-start orientation doc (this file), and the close-out.
+
+**Since M6 (unsliced fixes):** hover action overlay on the QAO card (8a47632); onboarding
+"Open Settings" button fix (3a3de60); history thumbnails no longer spill into neighboring cells
+(123604e); QAO cards are kept out of new screenshots (5c51bd2); the QAO stack scrolls when it
+outgrows the screen (1445cee); pins get a Done button that sends the capture back to the stack
+(cd5c595).
 
 **Cut (2026-07-13, never built):** all-in-one mode, wallpaper override, merge-screenshots
 canvas, background tool — personal-use tool, never missed across five milestones. **Deferred
